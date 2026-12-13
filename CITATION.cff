@@ -1,0 +1,130 @@
+cff-version: 1.2.0
+message: "If you use this Lean 4 formalization, proof-free specification, exact Python verifier, or manuscript, please cite it using these metadata."
+type: software
+title: "Refresh-Scheduled and Chain-of-Thought Transformers: Unconditional Multi-Layer CoT Lower Bounds, Exact Schedule Optimality, and Verification–Generation Phase Transitions"
+version: "1.0.0"
+date-released: "2026-12-13"
+authors:
+  - family-names: "Lee"
+    given-names: "Yoon-Jong"
+    affiliation: "Independent Researcher"
+    email: "kpclee22@gmail.com"
+    orcid: "https://orcid.org/0009-0003-8085-8815"
+license: MIT
+doi: "10.5281/zenodo.25143844"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25143844"
+    description: "Zenodo archival Version DOI (v1.0.0)"
+  - type: doi
+    value: "10.5281/zenodo.25143843"
+    description: "Zenodo Concept DOI (always resolves to latest version)"
+repository-code: "https://github.com/kpcpark/refresh-cot-transformers"
+url: "https://doi.org/10.5281/zenodo.25143843"
+keywords:
+  - transformers
+  - chain-of-thought
+  - looped transformers
+  - KV cache
+  - communication complexity
+  - indistinguishable decomposition
+  - pointer chasing
+  - fooling sets
+  - discrete convexity
+  - formal verification
+  - Lean 4
+  - Mathlib4
+references:
+  - type: conference-paper
+    title: "Transformers, parallel computation, and logarithmic depth"
+    authors:
+      - family-names: "Sanford"
+        given-names: "Clayton"
+      - family-names: "Hsu"
+        given-names: "Daniel"
+      - family-names: "Telgarsky"
+        given-names: "Matus"
+    collection-title: "Proceedings of the 41st International Conference on Machine Learning (ICML 2024)"
+    year: 2024
+    doi: "10.48550/arXiv.2402.09268"
+    identifiers:
+      - type: other
+        value: "arXiv:2402.09268v1"
+    url: "https://arxiv.org/abs/2402.09268"
+  - type: article
+    title: "Theoretical limitations of multi-layer Transformer"
+    authors:
+      - family-names: "Chen"
+        given-names: "Lijie"
+      - family-names: "Peng"
+        given-names: "Binghui"
+      - family-names: "Wu"
+        given-names: "Hongxun"
+    year: 2024
+    doi: "10.48550/arXiv.2412.02975"
+    identifiers:
+      - type: other
+        value: "arXiv:2412.02975v1"
+    url: "https://arxiv.org/abs/2412.02975"
+  - type: article
+    title: "Expressivity Gains and Frozen-KV Bottlenecks in Looped Transformers"
+    authors:
+      - family-names: "Xie"
+        given-names: "Qizhuo"
+      - family-names: "Niu"
+        given-names: "Fang"
+      - family-names: "He"
+        given-names: "Jiaxuan"
+      - family-names: "Qiu"
+        given-names: "Hui"
+      - family-names: "Zheng"
+        given-names: "Qi"
+      - family-names: "Wu"
+        given-names: "Xiangyu"
+      - family-names: "Chong"
+        given-names: "Bin"
+      - family-names: "He"
+        given-names: "Tieke"
+    year: 2026
+    doi: "10.48550/arXiv.2612.12433"
+    identifiers:
+      - type: other
+        value: "arXiv:2612.12433v1"
+    url: "https://arxiv.org/abs/2612.12433"
+  - type: conference-paper
+    title: "On Limitations of the Transformer Architecture"
+    authors:
+      - family-names: "Peng"
+        given-names: "Binghui"
+      - family-names: "Narayanan"
+        given-names: "Srini"
+      - family-names: "Papadimitriou"
+        given-names: "Christos"
+    collection-title: "First Conference on Language Modeling (COLM 2024)"
+    year: 2024
+    doi: "10.48550/arXiv.2402.08164"
+    identifiers:
+      - type: other
+        value: "arXiv:2402.08164"
+    url: "https://arxiv.org/abs/2402.08164"
+  - type: conference-paper
+    title: "The Lean 4 Theorem Prover and Programming Language"
+    authors:
+      - family-names: "de Moura"
+        given-names: "Leonardo"
+      - family-names: "Ullrich"
+        given-names: "Sebastian"
+    collection-title: "Automated Deduction – CADE 28"
+    start: 625
+    end: 635
+    year: 2021
+    doi: "10.1007/978-3-030-79876-5_37"
+  - type: conference-paper
+    title: "The Lean Mathematical Library"
+    authors:
+      - name: "The mathlib Community"
+    collection-title: "Proceedings of the 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP 2020)"
+    start: 367
+    end: 381
+    year: 2020
+    doi: "10.1145/3372885.3373824"

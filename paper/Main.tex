@@ -1,0 +1,845 @@
+\documentclass[11pt]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[protrusion=true,expansion=false]{microtype}
+\emergencystretch=2.2em
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue,
+  pdftitle={Refresh-Scheduled and Chain-of-Thought Transformers: Unconditional Multi-Layer CoT Lower Bounds, Exact Schedule Optimality, and Verification-Generation Phase Transitions},
+  pdfauthor={Yoon-Jong Lee}
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\id}[1]{\textup{\texttt{#1}}}
+\newcommand{\Kcap}{K_{\mathrm{cap}}}
+\newcommand{\Kcot}{K_{\mathrm{CoT}}}
+\newcommand{\Obj}{\mathrm{Obj}}
+\newcommand{\rmin}{r_{\min}}
+\newcommand{\PC}{\mathsf{PC}}
+\newcommand{\DISJ}{\mathsf{DISJ}}
+\newcommand{\GV}{\mathsf{GateVerify}}
+\newcommand{\FC}{\mathsf{FuncComp}}
+\newcommand{\HybAR}{\textup{HybAR}}
+\newcommand{\FLT}{\textup{FLT}}
+\newcommand{\LT}{\textup{LT}}
+\newcommand{\CoT}{\textup{CoT}}
+\newcommand{\clog}{\lceil \log_2}
+
+\title{Refresh-Scheduled and Chain-of-Thought Transformers:\\[3pt]
+{\Large Unconditional Multi-Layer CoT Lower Bounds, Exact Schedule Optimality,\\
+and Verification--Generation Phase Transitions}}
+
+\author{
+  Yoon-Jong Lee\thanks{Email: \texttt{kpclee22@gmail.com}; ORCID: \url{https://orcid.org/0009-0003-8085-8815}. Archival Zenodo deposit: Concept DOI \url{https://doi.org/10.5281/zenodo.25143843} (v1.0.0: \url{https://doi.org/10.5281/zenodo.25143844}). Standalone Lean~4.36.0 + Mathlib4 formalization (all files with Lean~4.36 \texttt{module} headers), proof-free specification \texttt{RefreshCoT/Statement.lean} (923 lines), line-by-line review guide \texttt{REVIEW\_GUIDE.md}, structured metadata \texttt{formalization.yaml}, and pure-stdlib exact Python verification suite at \url{https://github.com/kpcpark/refresh-cot-transformers}.} \\
+  \small Independent Researcher
+}
+
+\date{December 13, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We introduce a unified three-parameter framework $(r, f, B)$ for \emph{Refresh-Scheduled and Chain-of-Thought Transformers} (\textup{Refresh-CoT}) capturing full-context KV-cache refreshes ($r$ steps of $O(n^2)$ attention), frozen-KV query or decode steps ($f$ steps of $O(n)$ attention), and per-token bit-bandwidth $B \ge 1$, conservatively extending Sanford--Hsu--Telgarsky (ICML~2024, arXiv:2402.09268v1), Chen--Peng--Wu (2024, arXiv:2412.02975v1), and Xie et al.\ (2026, arXiv:2612.12433v1). First, we reduce finite-precision $L$-layer causal decoders with $C$ chain-of-thought tokens without loss to hybrid autoregressive communication $\HybAR(R^{L-1}F^{CL+1}, B)$, establish an unconditional Indistinguishable Decomposition lower bound on $T\text{-}\FC$ for all $T \ge 1, B \ge 1$ yielding the exact Depth $\times$ CoT multiplicative separation $(C_1+1)L_1 < (C_2+1)L_2$ (resolving Sanford--Hsu--Telgarsky Section~5.4), and prove a new axiom-free single-exponential $r = 0$ Frozen ID bound ($E_m \le 16(f^2 + f\max(1,\lceil\log_2 B\rceil))$) on equal-domain un-gated $\PC_{f,m}$ and $\PC_{f+1,m}$. Second, we derive the exact closed-form hop capacity $\Kcap(\sigma)$ over all $\binom{r+f}{r}$ interleaved schedules $\sigma \in \{R, F\}^{r+f}$ with unique front-loading optimality, prove exact Known-Vertex Pointer-Closure \textup{IFF} characterizations showing that Top-Layer Frozen Looping $R^{L-1}F^{CL+1}$ strictly dominates Per-Layer CoT by $C((L-2)2^{L-1}+1) > 0$ hops at identical attention FLOPs and $L\times$ lower KV memory for all $L \ge 2, C \ge 1$, and solve the discrete-convex Pareto frontier and latency-SLA minimum-refresh law. Third, we prove an exact constant-$1$ fooling-set and $c$-bridge lower bound $((2c+1)r+f)B_{\mathrm{msg}} \ge m$ on $\DISJ_m$ and fan-in-$2$ NAND transcript verification $\GV_m$, contrasted with an explicit width-$11$ $R^1 F^1$ causal and bidirectional construction collapsing verification from $\Omega(m/B)$ to $2$ steps at $r = 0 \to 1$. Fourth, we prove explicit zero-\texttt{encode} parametric tiled-softmax constructions and exact additive partition merge $M_{A \sqcup B} = M_A + M_B$. All theorems are formally verified in Lean~4.36.0 + Mathlib4 (11 acyclic \texttt{module}-header files, 10,118 declaration lines plus 24-line barrel, 351 source / 383 kernel theorems, zero \texttt{sorry}, standard axioms).
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+Modern inference-time scaling of Transformer models~\cite{vaswani2017} relies on two structurally distinct operations over a prompt of length $n$: \emph{full-context KV-cache refreshes} ($R$), in which all $n$ context tokens attend pairwise and update their key--value representations at quadratic cost $O(n^2)$ per step, and \emph{frozen-KV query or autoregressive decode steps} ($F$), in which the prompt's KV cache remains fixed while only the active query or newly generated token attends to it at linear cost $O(n)$ per step. Three recent theoretical benchmarks illuminate complementary corners of this design space:
+Sanford, Hsu, and Telgarsky~\cite{sanford2024} (Anchor~A1) showed that full-context logarithmic depth $L = \lfloor\log_2 k\rfloor + 2$ solves $k$-hop pointer chasing via parallel pointer doubling while $1$-layer Chain-of-Thought (\CoT) requires $\ge k$ steps, explicitly leaving open in Section~5.4 (\emph{p.~11}) the comparative power of chain-of-thought models of depths greater than one.
+Chen, Peng, and Wu~\cite{chen2024} (Anchor~A2) proved the first unconditional multi-layer causal Transformer lower bound via Indistinguishable Decomposition on $L\text{-}\FC$, but exclusively in the zero-\CoT\ ($C = 0$) unshared-layer regime ($r = L, f = 0$).
+Xie, Niu, He, Qiu, Zheng, Wu, Chong, and He~\cite{xie2026} (Anchor~A3) formalized the communication bottleneck of bidirectional frozen-KV looped transformers ($\FLT_p$) versus full-refresh looped transformers ($\LT_p$) and gave a front-loaded hybrid upper bound $(T_2+1)2^{T_1}-1 \ge k$, while leaving open causal decoding (\emph{p.~9}), arbitrary interleaved schedules, lower bounds and optimality for hybrid schedules, multi-layer \CoT\ comparisons, self-contained axiom-free pointer-chasing and disjointness lower bounds, compute--latency Pareto laws, and verification--generation phase transitions.
+
+In this work, we unify and resolve these boundaries through \emph{Refresh-Scheduled and Chain-of-Thought Transformers} (\textup{Refresh-CoT}), a conservative three-parameter extension $(r, f, B)$ of~\cite{sanford2024,chen2024,xie2026} parameterized solely by the refresh budget $r \in \N$, the frozen-KV / decode budget $f \in \N$, and the per-token per-step tiled-softmax bit-bandwidth $B \ge 1$. Setting $f = 0$ recovers full-refresh $\LT_p(r)$ and $L$-layer no-\CoT\ decoders verbatim; setting $r = 0$ recovers $\FLT_p(f)$ and $1$-layer \CoT; and for an $L$-layer causal decoder generating $C$ explicit \CoT\ tokens, the exact attention budget is $(r = L - 1,\, f = C L + 1)$ because Layer~$L$ produces no context KV consumed by any Layer~$L+1$.
+
+\subsection{Summary of main results}\label{subsec:summary}
+
+We establish four headline universally quantified theorems together with five concrete non-vacuity certifications (\id{NonVacuitySpec}), all formally verified in Lean~4.36.0 + Mathlib4~\cite{demoura2021,mathlib2020}:
+
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Unconditional multi-layer \CoT\ lower bounds and single-exponential $r = 0$ Frozen ID (Theorem~\ref{thm:main1}, Section~\ref{sec:main1}).}
+  \emph{(1a)} Every finite-precision $L$-layer causal decoder with $C$ explicit \CoT\ tokens ($L \ge 1$, full prompt-$w$ decode KV history \id{Fin (c+1) -> Emb}, arbitrary local MLPs and unbounded vocabulary) reduces without loss to a deterministic hybrid autoregressive communication protocol $\HybAR(R^{L-1}F^{CL+1}, B)$ of length $T = (C+1)L$; likewise every causal hybrid model over schedule $\sigma$ reduces to $\HybAR(\sigma, B)$ and every bidirectional or causal $r = 0$ model $\FLT_p(f, B)$ reduces to $\HybAR(F^f, B)$.
+  \emph{(1b)} For all $T \ge 1, B \ge 1$ and every schedule $\sigma$ of length $|\sigma| \le T$, every $\HybAR(\sigma, B)$ protocol errs on some instance of $T\text{-}\FC$ over explicit power-of-$2$ parameters $(\id{hybarM}, \id{hybarNs})$. Paired with our explicit \id{causal = true} construction \id{decoderCoTExec}, this proves the exact multiplicative Depth $\times$ \CoT\ product separation for all $L_1, L_2, B \ge 1$ and $C_1, C_2 \ge 0$:
+  \[
+    (C_1 + 1)L_1 < (C_2 + 1)L_2
+    \implies
+    \text{every } \mathrm{DecoderCoT}(L_1, C_1, B) \text{ fails on } ((C_1+1)L_1)\text{-}\FC,
+  \]
+  while $\mathrm{DecoderCoT}(L_2, C_2)$ solves every instance within error $\le 1/4$ and discrete vocabulary $\mathrm{Fin}(N_{T-1})$, resolving Anchor~A1's Section~5.4 open problem unconditionally.
+  \emph{(1c)} When $r = 0$ (context players receive $0$ bits), we eliminate the doubly-exponential tower completely via a new axiom-free \emph{single-exponential Frozen Indistinguishable Decomposition} with bit-length $E_m(f, B) \le 16(f^2 + f\max(1, \lceil\log_2 B\rceil))$, defeating every $\HybAR(F^f, B)$ on equal-domain un-gated $\PC_{f, 2^{E_m}}$ (Convention~A) and, via an exact $1{:}1$ reduction, on $\PC_{f+1, 2^{E_m}}$ (Convention~B, $u_0$ at query), establishing the strict loop hierarchy $\FLT_p(f) \subsetneq \FLT_p(f+1)$ with zero external information-theoretic axioms.
+
+  \item \textbf{Exact interleaved schedule optimality, Pointer-Closure \textup{IFF}, \CoT\ dominance, and Pareto/SLA laws (Theorem~\ref{thm:main2}, Section~\ref{sec:main2}).}
+  \emph{(2a)} For every interleaved schedule $\sigma \in \{R, F\}^{r+f}$, its exact dynamical hop horizon equals
+  \[
+    \Kcap(\sigma) = (2^r - 1) + \sum_{\substack{1 \le t \le r+f \\ \sigma_t = F}} 2^{r_{<t}(\sigma)},
+  \]
+  every adjacent swap $FR \to RF$ at prefix refresh count $r_{<t}$ increases capacity by exactly $+2^{r_{<t}}$, the inversion deficit satisfies $\Kcap(R^r F^f) = \Kcap(\sigma) + \mathrm{inversionDeficit}(\sigma)$, and the extremal sandwich $f + 2^r - 1 \le \Kcap(\sigma) \le (f+1)2^r - 1$ holds with unique extrema whenever $r, f \ge 1$.
+  \emph{(2b)} Under arbitrary-head content-addressed Known-Vertex Pointer-Closure, for all $k \ge 1, m \ge 2$, a schedule $\sigma$ solves $\PC_{k,m}$ if and only if $k \le \Kcap(\sigma)$, and an $L$-layer $C$-\CoT\ per-layer-cached decoder solves $\PC_{k,m}$ if and only if $k \le \Kcot(L, C) = (C+1)(2^L - 1)$. Consequently, at identical $(L-1, CL+1)$ attention FLOPs and $L\times$ lower KV-cache memory, Top-Layer Frozen Looping $R^{L-1}F^{CL+1}$ ties Per-Layer \CoT\ at $C = 0$ ($2^L - 1$) and \emph{strictly dominates} it for every $L \ge 2, C \ge 1$ by exact excess $C((L-2)2^{L-1}+1) \ge C > 0$ with $C$-slope ratio $\frac{L \cdot 2^{L-1}}{2^L - 1} > \frac{L}{2}$.
+  \emph{(2c)} The compute--latency objective $\Obj_\lambda(r; k) = \lambda r + \lfloor k / 2^r \rfloor$ is discrete-convex on $\N$ with monotone forward difference $\Delta(r) = \lambda - \lceil\lfloor k/2^r\rfloor/2\rceil$, sharp pure-$\FLT$ threshold $r^* = 0 \iff \lambda \ge \lceil k/2\rceil$, exact interior optimality \textup{IFF}, and a unique latency-SLA minimum-refresh law $\rmin(k, L_{\max})$ attained uniquely at maximum capacity by front-loaded $R^{\rmin} F^{L_{\max}-\rmin}$.
+
+  \item \textbf{Constant-$1$ fooling sets, sparse-bridge bounds, and the causal $r = 0 \to 1$ verification collapse (Theorem~\ref{thm:main3}, Section~\ref{sec:main3}).}
+  \emph{(3a)} A self-contained $2^m$-element fooling set yields exact bit lower bound $d \ge m$ for deterministic $\DISJ_m$ protocols and exact sparse-bridge hybrid bound $((2c+1)r + f)B_{\mathrm{msg}} \ge m$ (in particular $f B_{\mathrm{msg}} \ge m$ at $r = 0$, sharpening Anchor~A3 Theorem~6) for both $\DISJ_m$ and $m$-gate fan-in-$2$ NAND transcript verification $\GV_m$.
+  \emph{(3b)} In sharp contrast, a single refresh ($R^1 F^1$, $2$ steps total) via an explicit width-$11$ single-head construction \id{gvScore} solves $\GV_m$ in \emph{both} \id{causal = true} and \id{causal = false} modes for every $m \ge 1$ with uniform margin $|1/2 - \id{gvScore}| \ge 1/4$, proving a sharp $\Theta(m/B) \to 2$ verification collapse at $r = 0 \to 1$ against un-transcripted generation resistance in Theorem~\ref{thm:main1}.
+
+  \item \textbf{Explicit zero-\texttt{encode} parametric tiled-softmax constructions and additive merge (Theorem~\ref{thm:main4}, Section~\ref{sec:main4}).}
+  Without any unconstrained input-encoding black box, explicit parametric quadratic-matching tiled-softmax constructions achieve uniform readout error $\le 1/4$ for (i) width-$9$ single-head \id{pcWidth9QueryOut} over arbitrary schedules $\sigma$ ($k \le \Kcap(\sigma)$, both bidirectional and reverse-causal), (ii) causal \id{causalFLTOut} and $2$-head \id{decoderCoTExec} on $T\text{-}\FC$ (with vocabulary $\mathrm{Fin}(N_{T-1})$, Layer-$2$ \id{fcPrefill1Toks} lookup, and Head-$2$ $w$-recovery), together with exact order-independent additive partition merge $M_{A \sqcup B} = M_A + M_B$ for both integer and real summaries and five concrete kernel witnesses $\mathrm{NV1}$--$\mathrm{NV5}$ (Proposition~\ref{prop:nv}).
+\end{enumerate}
+
+\subsection{Related work}\label{subsec:related}
+
+Our results connect four active literatures while maintaining explicit structural boundaries between models.
+
+\paragraph{Transformer expressivity, circuit complexity, and logarithmic depth.}
+Early theoretical analyses of self-attention~\cite{vaswani2017} established formal-language barriers for fixed-depth attention (Hahn~\cite{hahn2020}), Turing completeness under unbounded precision and decoding (P\'erez, Barcel\'o, and Marinkovic~\cite{perez2021}), logarithmic-depth shortcuts for automata (Liu et al.~\cite{liu2023}), and the log-precision $\mathsf{TC}^0$ parallelism tradeoff (Merrill and Sabharwal~\cite{merrill2023}). Sanford, Hsu, and Telgarsky~\cite{sanford2023,sanford2024} introduced communication-based separations and logarithmic-depth pointer doubling (Anchor~A1), while Peng, Narayanan, and Papadimitriou~\cite{peng2024} proved $1$-layer function-composition limits and Chen, Peng, and Wu~\cite{chen2024} (Anchor~A2) developed multi-layer causal Indistinguishable Decomposition (avoiding the $\mathsf{TC}^0$ barrier of bidirectional encoders). Complementarily, Haris and Onak~\cite{haris2025} studied autoregressive streaming KV-cache space $\Omega(nd)$. None of these works characterize arbitrary $(L, C)$ multi-layer \CoT\ products or hybrid refresh schedules $(r, f, B)$.
+
+\paragraph{Chain-of-thought reasoning and serial computation.}
+Following empirical demonstrations of Chain-of-Thought prompting (Wei et al.~\cite{wei2022}), theoretical studies proved that unbounded or polynomial-length \CoT\ empowers constant-depth Transformers to execute dynamic programming and simulate Boolean circuits or polynomial-time Turing machines (Feng et al.~\cite{feng2023}; Merrill and Sabharwal~\cite{merrill2024}; Li, Liu, Zhou, and Ma~\cite{li2024}). Recent analyses examined hard-attention \CoT\ step counts (Amiri et al.~\cite{amiri2025}), Turing-machine queue folding (Zhou and Lu~\cite{zhou2026}), and \CoT\ padding hierarchies (Le, Pavan, and Vinodchandran~\cite{le2026}). Our Theorem~\ref{thm:main1} complements these asymptotic simulations with an unconditional non-asymptotic finite-precision Depth $\times$ \CoT\ separation $(C_1+1)L_1 < (C_2+1)L_2$, while Theorem~\ref{thm:main2}(b) exposes a structural $\Theta(L)$ hop deficit of standard Per-Layer \CoT\ relative to Top-Layer Frozen Looping at matched FLOPs and $L\times$ smaller KV memory.
+
+\paragraph{Looped transformers, KV-cache efficiency, and tiled attention.}
+Weight-tied recurrence across depth originated with Universal Transformers (Dehghani et al.~\cite{dehghani2019}) and was analyzed as programmable iterative computers (Giannou et al.~\cite{giannou2023}) and length-generalizing learners (Fan et al.~\cite{fan2025}), while hardware-aware tiled online softmax (FlashAttention, Dao et al.~\cite{dao2022}) showed that exact softmax decomposes additively across token partitions $M_{A \sqcup B} = M_A + M_B$. Recent work explored compressed-loop space separations under $\mathsf{P} \not\subseteq \mathsf{DSPACE}(\mathrm{polylog})$ (Zhang~\cite{zhang2026}), empirical Hybrid Latent Attention (Chen et al.~\cite{chen2026}), and bidirectional frozen-KV bottlenecks $\FLT_p$ vs.\ $\LT_p$ (Xie et al.~\cite{xie2026}, Anchor~A3). We extend Anchor~A3 to causal decoding, arbitrary interleaved schedules $\sigma \in \{R, F\}^{r+f}$, Known-Vertex Pointer-Closure \textup{IFF}, discrete-convex Pareto/SLA scheduling, and causal verification collapse.
+
+\paragraph{Communication complexity, oversight verification, and machine-checked formalization.}
+Our lower-bound machinery builds on classical two-party communication complexity and fooling sets (Yao~\cite{yao1979}; Kushilevitz and Nisan~\cite{kushilevitz1997}; Rao and Yehudayoff~\cite{rao2020}), parallel pointer doubling (Wyllie~\cite{wyllie1979}), round hierarchies for pointer chasing (Ďuriš, Galil, and Schnitger~\cite{duris1987}; Nisan and Wigderson~\cite{nisan1993}), and set disjointness (Kalyanasundaram and Schnitger~\cite{kalyanasundaram1992}; Razborov~\cite{razborov1992})---yet every lower bound proved in this paper is self-contained in the Lean~4 kernel without importing external complexity axioms. Moreover, our $\GV_m$ verification-collapse theorem directly addresses the open boundary on computationally bounded circuit verifiers raised in our companion formalization of fault-tolerant scalable oversight~\cite{lee2026oversight}. Every theorem in this manuscript is machine-checked in Lean~4~\cite{demoura2021} with Mathlib4~\cite{mathlib2020} against the single proof-free specification file \id{RefreshCoT/Statement.lean} (923 lines), audited by fail-closed isolation, computability, metadata, and independent kernel-replay checks.
+
+\paragraph{Organization.}
+Section~\ref{subsec:overview} summarizes our four proof techniques, notation table, dependency and quantitative figures, and a concrete worked example. Section~\ref{sec:prelim} presents the unified $(r, f, B)$ formal framework and scope boundaries. Sections~\ref{sec:main1}, \ref{sec:main2}, \ref{sec:main3}, and~\ref{sec:main4} provide self-contained proofs of Main Theorems~1, 2, 3, and~4 together with $\mathrm{NV1}$--$\mathrm{NV5}$. Section~\ref{sec:verification} documents the Lean~4.36.0 \texttt{module}-header verification architecture, exact Python suite, AI-assistance disclosure, Lean-vs-prose boundaries, and four preserved open problems.
+
+\subsection{Proof overview, notation, and worked example}\label{subsec:overview}
+
+Four structural mechanisms unify the proofs across our 11-module acyclic Lean~4.36.0 library (Figure~\ref{fig:dag}) and notation table (Table~\ref{tab:notation}).
+
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+  \item \textbf{Zero-loss $\HybAR$ simulation and pure-integer linear-decrement ID (Main Theorem~1).}
+  To separate multi-layer causal \CoT\ decoders without losing tightness, we track all $L$ prefill KV layers inside the context players' states and show that prompt tokens update only on epochs $1, \dots, L-1$ while all remaining $CL + 1$ epochs are strictly frozen queries reading the cached layers. For arbitrary $T \ge 1, B \ge 1$, a reusable pure-$\N$ Cauchy--Schwarz rectangle-extraction engine maintains density $\ge \frac{2x-t}{2x}\Delta^{-1}$ across $x$ steps whenever $\Delta \ge 4x$. In the pure-frozen regime $r = 0$, context players receive $0$ bits, removing the $N_{\ell-1}$ domain explosion and allowing a padded base $\log_2 \Delta_0 = 2Bf + E_x + 2$ that collapses the tower to single-exponential $E_m \le 16(f^2 + f\max(1,\lceil\log_2 B\rceil))$.
+
+  \item \textbf{Adjacent-swap calculus, pointer-closure invariance, and discrete convexity (Main Theorem~2).}
+  Tracking the pair $(c_t, q_t)$ of context and query pointer-doubling horizons under $(c, q) \mapsto (2c, q+c)$ on $R$ and $(c, q) \mapsto (c, q+c)$ on $F$ shows $q_L = \Kcap(\sigma)$ and gives the exact $+2^{r_{<t}}$ gain of every $FR \to RF$ swap. Under Known-Vertex Pointer-Closure, an inductive layer-horizon invariant proves that no algorithm with $k > \Kcap(\sigma)$ (or $k > \Kcot(L, C)$) can distinguish two instances differing solely on the unreached final edge $f_k(u_{k-1})$, yielding exact \textup{IFF} characterizations and the $\Theta(L)$ dominance of Top-Layer Frozen Looping (Figure~\ref{fig:phase}(a)). Discrete convexity of $\Obj_\lambda(r; k)$ follows from the exact identity $\lfloor k/2^r \rfloor - \lfloor k/2^{r+1} \rfloor = \lceil \lfloor k/2^r \rfloor / 2 \rceil$ (Figure~\ref{fig:phase}(b)).
+
+  \item \textbf{Monochromatic fooling sets vs.\ $2$-step causal NAND aggregation (Main Theorem~3).}
+  Every deterministic $c$-bridge protocol induces a transcript partition into at most $2^{((2c+1)r+f)B_{\mathrm{msg}}}$ monochromatic rectangles, forcing $\ge 2^m$ transcripts on $\{(x, \bar{x}) : x \in \{0,1\}^m\}$. With one refresh ($R^1 F^1$) on causal prompt order $[\text{Bob} \mid \text{Alice} \mid \text{Query}]$, Step~$1$ ($R$) lets every Alice gate token $m + u$ attend causally to Bob's wire $u$ and set a binary violation flag, while Step~$2$ ($F$) amplifies any nonzero flag by $\exp(\beta(m))$ to separate valid ($< 1/4$) from invalid ($> 3/4$) transcripts uniformly.
+
+  \item \textbf{Quadratic-matching cancellation and mixed-radix \CoT\ execution (Main Theorem~4).}
+  With keys $(1, \gamma k_j, \gamma^2 k_j^2)$ and query $(-\gamma^2 y^2, 2\gamma y, -1)$, the quadratic mismatch term $y^2 - y_2$ cancels identically between softmax numerator and denominator, yielding uniform error $\le (|S|-1)M e^{-\gamma^2/2}$ whenever $|y - k_{j^*}| \le 1/4$ and integer keys are $1$-separated. Storing $w$ via canonical mixed-radix packing $\id{fcEncodeW}$ at key $-1$ eliminates unconstrained input encodings and lets Layer~$2$ prefill and Head-$2$ decode recover $w$ purely by causal attention.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Compact notation table aligned with \texttt{RefreshCoT/Statement.lean} and \texttt{REVIEW\_GUIDE.md}.}
+\label{tab:notation}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.31\textwidth}>{\raggedright\arraybackslash}p{0.42\textwidth}@{}}
+\toprule
+Symbol & Lean Identifier (\id{Statement.lean}) & Meaning and Domain \\
+\midrule
+$\sigma \in \{R, F\}^{r+f}$ & \id{StepKind}, \id{Schedule}, \id{frontLoaded}, \id{backLoaded} & Refresh ($R$) vs.\ frozen-KV ($F$) attention schedule ($r$ refreshes, $f$ frozen) \\
+$\Kcap(\sigma),\; \Kcot(L, C)$ & \id{scheduleHorizon}, \id{K\_cap}, \id{inversionDeficit}, \id{K\_CoT} & Exact schedule hop capacity, inversion deficit, Per-Layer \CoT\ $(C+1)(2^L-1)$ \\
+$\PC_{k,m}$ & \id{LayeredPC}, \id{LayeredPC.hop}, \id{LayeredPC.answer} & Un-gated $k$-layer pointer chasing on $[m]$ (Anchor~A3 \S2.3) \\
+\id{KVAlg}, \id{PerLayerCoT} & \id{KVAlgorithm}, \id{PerLayerCoTAlgorithm}, \id{SolvesPC} & Arbitrary-head content-addressed Known-Vertex Pointer-Closure models \\
+$\Obj_\lambda(r; k),\; \rmin$ & \id{ceilHalf}, \id{paretoObj}, \id{paretoDelta}, \id{slaCap}, \id{r\_min} & Discrete-convex Pareto $\lambda r + \lfloor k/2^r\rfloor$ and SLA minimum-refresh law \\
+$\DISJ_m,\; \GV_m$ & \id{disjTask}, \id{gateVerifyTask}, \id{CommTree}, \id{SparseBridgeProto} & Disjointness, $m$-gate NAND transcript check, $c$-bridge hybrid protocol \\
+$T\text{-}\FC$ & \id{FuncCompInst}, \id{funcCompDom}, \id{mixedRadixIdx}, \id{answer} & Query-gated $T$-layer function composition (Anchor~A2 Def.~2.1) \\
+$\HybAR(\sigma, B)$ & \id{HybARProtocol}, \id{hybarM}, \id{hybarNs}, \id{frozenEm}, \id{frozenM} & Hybrid autoregressive comm.\ protocol and $r \ge 1$ vs.\ $r = 0$ towers \\
+\id{DecoderCoT}, \id{CausalHyb} & \id{FinPrecCausalDecoderCoT}, \id{FinPrecCausalHybrid}, \id{FinPrecBidirectionalFLT} & Finite-precision causal decoder with prompt-$w$ KV history, hybrid, and \FLT \\
+$M_{A \sqcup B}$, width-9/11 & \id{TiledSummary}, \id{IntTiledSummary}, \id{pcWidth9QueryOut}, \id{gvScore}, \id{decoderCoTExec} & Real/integer tiled-softmax summaries and zero-\id{encode} constructions \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[
+  x=1.0cm, y=1.0cm,
+  mod/.style={draw=black, fill=white, rectangle, rounded corners=1.5pt,
+              align=center, font=\scriptsize, inner xsep=2pt, inner ysep=2.5pt, line width=0.55pt},
+  spec/.style={mod, line width=1.10pt},
+  dep/.style={-{Stealth[length=4pt,width=3pt]}, black, line width=0.55pt},
+  dashdep/.style={-{Stealth[length=4pt,width=3pt]}, black!70, dashed, line width=0.50pt},
+  lane/.style={font=\scriptsize\itshape, black!75, anchor=center}
+]
+  \node[lane] at (1.45, -0.35) {Proof-free spec};
+  \node[lane] at (5.30, -0.35) {Core foundations (Thms.\ 1--3)};
+  \node[lane] at (9.50, -0.35) {Main bounds \& constructions};
+  \node[lane] at (13.60, -0.35) {Assembly};
+
+  \node[spec, text width=2.40cm, minimum height=0.96cm] (Statement) at (1.45, 3.00) {\texttt{Statement}\\{\tiny 923L, 0 user thms}};
+
+  \node[mod, text width=2.75cm, minimum height=0.80cm] (Sched)  at (5.30, 5.00) {\texttt{ScheduleCalculus}\\{\tiny 606L, Thm.\,2a}};
+  \node[mod, text width=2.75cm, minimum height=0.80cm] (Fool)   at (5.30, 3.25) {\texttt{FoolingVerify}\\{\tiny 620L, Thm.\,3a--3b}};
+  \node[mod, text width=2.75cm, minimum height=0.80cm] (Indist) at (5.30, 1.95) {\texttt{IndistDecompCore}\\{\tiny 839L, ID engine}};
+  \node[mod, text width=2.75cm, minimum height=0.80cm] (HybAR)  at (5.30, 0.60) {\texttt{HybARReductions}\\{\tiny 1357L, Thm.\,1a + tower}};
+
+  \node[mod, text width=3.20cm, minimum height=0.78cm] (PC)     at (9.50, 5.85) {\texttt{PointerClosure}\\{\tiny 731L, Thm.\,2b IFF}};
+  \node[mod, text width=3.20cm, minimum height=0.78cm] (Pareto) at (9.50, 4.55) {\texttt{ParetoFrontier}\\{\tiny 314L, Thm.\,2c + NV2--3}};
+  \node[mod, text width=3.20cm, minimum height=0.78cm] (Expl)   at (9.50, 3.25) {\texttt{ExplicitConstructions}\\{\tiny 1826L, Thm.\,4 + NV1,4,5}};
+  \node[mod, text width=3.20cm, minimum height=0.78cm] (Frozen) at (9.50, 1.95) {\texttt{FrozenPCBound}\\{\tiny 936L, Thm.\,1c ($r=0$)}};
+  \node[mod, text width=3.20cm, minimum height=0.78cm] (Causal) at (9.50, 0.60) {\texttt{CausalCoTBound}\\{\tiny 1860L, Thm.\,1b ($T$-FC)}};
+
+  \node[spec, text width=2.30cm, minimum height=0.96cm] (Master) at (13.60, 3.25) {\texttt{Master}\\{\tiny 106L, 6 specs}};
+
+  \draw[black, line width=0.55pt] (Statement.east) -- (3.30, 3.00);
+  \draw[black, line width=0.55pt] (3.30, 0.60) -- (3.30, 5.00);
+  \draw[dep] (3.30, 5.00) -- (Sched.west);
+  \draw[dep] (3.30, 3.25) -- (Fool.west);
+  \draw[dep] (3.30, 1.95) -- (Indist.west);
+  \draw[dep] (3.30, 0.60) -- (HybAR.west);
+
+  \draw[black, line width=0.55pt] (Sched.east) -- (7.30, 5.00);
+  \draw[black, line width=0.55pt] (7.30, 3.45) -- (7.30, 5.85);
+  \draw[dep] (7.30, 5.85) -- (PC.west);
+  \draw[dep] (7.30, 4.55) -- (Pareto.west);
+  \draw[dep] (7.30, 3.45) -- (7.90, 3.45);
+  \draw[dep] (PC.south) -- (Pareto.north);
+
+  \draw[dep] (6.725, 3.20) -- (7.90, 3.20);
+  \draw[dep] (Indist.east) -- (Frozen.west);
+  \draw[dep] (7.30, 1.95) -- (7.30, 0.78) -- (7.90, 0.78);
+  \draw[dep] (6.725, 0.55) -- (7.90, 0.55);
+
+  \draw[black, line width=0.55pt] (PC.east)     -- (11.65, 5.85) -- (11.65, 0.60);
+  \draw[black, line width=0.55pt] (Pareto.east) -- (11.65, 4.55);
+  \draw[black, line width=0.55pt] (Expl.east)   -- (11.65, 3.25);
+  \draw[black, line width=0.55pt] (Frozen.east) -- (11.65, 1.95);
+  \draw[black, line width=0.55pt] (Causal.east) -- (11.65, 0.60);
+  \draw[dep] (11.65, 3.25) -- (Master.west);
+
+  \draw[dashdep] (Statement.north) -- (1.45, 6.75) -- (13.60, 6.75)
+    node[pos=0.50, fill=white, inner sep=1.5pt, font=\tiny\itshape] {all 10 proof modules import proof-free \texttt{Statement.lean} (\texttt{module} headers, 0 \texttt{sorry})}
+    -- (Master.north);
+\end{tikzpicture}}
+\caption{Acyclic 11-module Lean~4.36.0 \texttt{module}-header dependency architecture of \texttt{RefreshCoT} (10,118 declaration lines plus 24-line thin barrel). Thick borders mark proof-free Mathlib-only \texttt{Statement.lean} (923 lines) and \texttt{Master.lean} (106 lines).}
+\label{fig:dag}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[
+  x=1.0cm, y=1.0cm,
+  ax/.style={-{Stealth[length=4pt,width=2.8pt]}, black!80, line width=0.55pt},
+  solidc/.style={black, line width=1.05pt},
+  dashc/.style={black!75, dashed, line width=0.85pt},
+  dotc/.style={black!65, dotted, line width=0.90pt},
+  lbl/.style={font=\scriptsize, fill=white, inner sep=1.2pt}
+]
+  \begin{scope}[shift={(0,0)}]
+    \node[font=\footnotesize\bfseries, anchor=west] at (-0.25, 5.05) {(a) Top-Layer Loop vs.\ Per-Layer CoT ($L = 3$)};
+    \draw[ax] (0,0) -- (5.60,0) node[right, font=\scriptsize] {$C$};
+    \draw[ax] (0,0) -- (0,4.55) node[above, font=\scriptsize] {Hops};
+
+    \foreach \cx/\clabel in {0/0, 1.30/1, 2.60/2, 3.90/3, 5.20/4} {
+      \draw (\cx, 0) -- (\cx, -0.09);
+      \node[below, font=\tiny] at (\cx, -0.09) {$\clabel$};
+    }
+    \foreach \hy/\hlabel in {0/0, 1.10/15, 2.20/30, 3.30/45, 4.40/60} {
+      \draw (0, \hy) -- (-0.09, \hy);
+      \node[left, font=\tiny] at (-0.09, \hy) {$\hlabel$};
+    }
+
+    \draw[black!30, densely dotted] (2.60, 0) -- (2.60, 2.273);
+    \draw[black!30, densely dotted] (5.20, 0) -- (5.20, 4.033);
+
+    \draw[solidc] (0, 0.513) -- (1.30, 1.393) -- (2.60, 2.273) -- (3.90, 3.153) -- (5.20, 4.033);
+    \draw[dashc]  (0, 0.513) -- (1.30, 1.027) -- (2.60, 1.540) -- (3.90, 2.053) -- (5.20, 2.567);
+
+    \foreach \px/\py in {0/0.513, 1.30/1.393, 2.60/2.273, 3.90/3.153, 5.20/4.033} {
+      \filldraw[fill=black] (\px, \py) circle (1.8pt);
+    }
+    \foreach \px/\py in {1.30/1.027, 2.60/1.540, 3.90/2.053, 5.20/2.567} {
+      \filldraw[fill=white, draw=black, line width=0.7pt] (\px, \py) circle (1.8pt);
+    }
+
+    \draw[{Stealth[length=3pt,width=2.2pt]}-{Stealth[length=3pt,width=2.2pt]}, black, line width=0.65pt]
+      (5.20, 2.62) -- (5.20, 3.98);
+    \node[lbl, anchor=west, align=left] at (5.32, 3.28) {$+20$ hops\\($+5C$)};
+
+    \node[lbl, anchor=west] at (0.28, 3.68) {Top-Layer $R^2 F^{3C+1}$ ($1\times$ KV)};
+    \node[lbl, anchor=north west] at (2.72, 1.44) {Per-Layer CoT ($3\times$ KV)};
+    \node[lbl, anchor=west] at (0.18, 0.36) {tie $7$};
+  \end{scope}
+
+  \begin{scope}[shift={(8.05,0)}]
+    \node[font=\footnotesize\bfseries, anchor=west] at (-0.25, 5.05) {(b) Discrete-Convex Pareto $\Obj_\lambda(r; 10)$};
+    \draw[ax] (0,0) -- (5.60,0) node[right, font=\scriptsize] {$r$};
+    \draw[ax] (0,0) -- (0,4.55) node[above, font=\scriptsize] {$\Obj_\lambda$};
+
+    \foreach \rx/\rlabel in {0/0, 1.04/1, 2.08/2, 3.12/3, 4.16/4, 5.20/5} {
+      \draw (\rx, 0) -- (\rx, -0.09);
+      \node[below, font=\tiny] at (\rx, -0.09) {$\rlabel$};
+    }
+    \foreach \oy/\olabel in {0/0, 0.846/5, 1.692/10, 2.538/15, 3.385/20, 4.231/25} {
+      \draw (0, \oy) -- (-0.09, \oy);
+      \node[left, font=\tiny] at (-0.09, \oy) {$\olabel$};
+    }
+
+    \draw[black!30, densely dotted] (2.08, 0) -- (2.08, 1.015);
+
+    \draw[dotc]   (0, 1.692) -- (1.04, 1.692) -- (2.08, 2.031) -- (3.12, 2.708) -- (4.16, 3.385) -- (5.20, 4.231);
+    \draw[solidc] (0, 1.692) -- (1.04, 1.185) -- (2.08, 1.015) -- (3.12, 1.185) -- (4.16, 1.354) -- (5.20, 1.692);
+    \draw[dashc]  (0, 1.692) -- (1.04, 1.015) -- (2.08, 0.677) -- (3.12, 0.677) -- (4.16, 0.677) -- (5.20, 0.846);
+
+    \foreach \px/\py in {0/1.692, 1.04/1.185, 2.08/1.015, 3.12/1.185, 4.16/1.354, 5.20/1.692} {
+      \filldraw[fill=black] (\px, \py) circle (1.7pt);
+    }
+    \draw[black, line width=0.8pt] (2.08, 1.015) circle (3.5pt);
+    \filldraw[fill=white, draw=black, line width=0.8pt] (0, 1.692) circle (2.2pt);
+
+    \node[lbl, anchor=south east] at (4.40, 3.58) {$\lambda = 5$ ($r^* = 0$, pure \texttt{FLT})};
+    \node[lbl, anchor=west] at (2.82, 2.05) {$\lambda = 2$ (unique $r^* = 2$, $\Obj = 6$)};
+    \node[lbl, anchor=north west] at (2.25, 0.56) {$\lambda = 1$ ($r^* \in \{2,3,4\}$, $\Obj = 4$)};
+  \end{scope}
+\end{tikzpicture}}
+\caption{Quantitative illustrations of Main Theorem~2 (independently cross-checked by SymPy and Lean~4). (a) At $L = 3$, Top-Layer Frozen Looping $R^2 F^{3C+1}$ matches Per-Layer \CoT\ at $C = 0$ ($7$ hops) and strictly dominates it by $+5C$ hops ($+20$ at $C = 4$: $55$ vs.\ $35$) at identical $(2, 3C+1)$ attention FLOPs and $3\times$ lower KV memory. (b) Discrete-convex Pareto objective $\Obj_\lambda(r; 10) = \lambda r + \lfloor 10/2^r\rfloor$: pure \texttt{FLT} ($r^* = 0$) becomes optimal exactly at $\lambda = \lceil 10/2\rceil = 5$, while $\lambda = 2$ has unique optimum $r^* = 2$ ($\Obj = 6$).}
+\label{fig:phase}
+\end{figure}
+
+\begin{example}[Concrete separation across schedule ordering, \CoT\ dominance, and Pareto/SLA]\label{ex:worked}
+Consider $(r, f) = (2, 1)$. The three interleaved schedules achieve $\Kcap(RRF) = 7 > \Kcap(RFR) = 5 > \Kcap(FRR) = 4$, matching the adjacent-swap increments $+2^1 = +2$ ($RFR \to RRF$) and $+2^0 = +1$ ($FRR \to RFR$) and inversion deficits $0, 2, 3$. On $L = 2, C = 1$, a $2$-layer decoder with $1$ \CoT\ token uses $(r, f) = (1, 3)$ attention steps and reaches $\Kcot(2, 1) = 2(2^2 - 1) = 6$ hops under Known-Vertex Pointer-Closure, whereas Top-Layer Frozen Looping $R^1 F^3$ uses identical $(1, 3)$ attention FLOPs and half the KV memory to reach $\Kcap(R^1 F^3) = 4 \cdot 2^1 - 1 = 7 > 6$ hops (Figure~\ref{fig:phase}(a) shows the $L = 3$ scaling $+5C$). For $k = 10$ hops at refresh-cost ratio $\lambda = 2$, $\Obj_2(r; 10)$ takes values $(10, 7, 6, 7, 8, 10)$ for $r = 0, \dots, 5$, with unique optimum $r^* = 2$ ($\Obj = 6 < 7$), while for $k = 15, L_{\max} = 6$, the latency-SLA minimum refresh count is $\rmin(15, 6) = 2$ because $(6-1+1)2^1 - 1 = 11 < 15 \le 19 = (6-2+1)2^2 - 1$. All four computations are certified in \id{NonVacuitySpec} and \id{scripts/specification\_checks.lean}.
+\end{example}
+
+\section{Formal Framework and Scope Boundaries}\label{sec:prelim}
+
+\begin{definition}[Refresh schedules and capacity]\label{def:schedule}
+A \emph{refresh schedule} is a finite word $\sigma = (\sigma_1, \dots, \sigma_L) \in \{R, F\}^L$ with refresh count $r(\sigma) = |\sigma|_R$, frozen count $f(\sigma) = |\sigma|_F$, and prefix refresh count $r_{<t}(\sigma) = |\{j < t : \sigma_j = R\}|$. The \emph{front-loaded} and \emph{back-loaded} schedules are $R^r F^f$ and $F^f R^r$. Starting from $(c_0, q_0) = (1, 0)$, the dynamical horizon state updates at step $t$ by
+\[
+  (c_t, q_t) = \begin{cases}
+    (2 c_{t-1},\; q_{t-1} + c_{t-1}) & \text{if } \sigma_t = R,\\
+    (c_{t-1},\; q_{t-1} + c_{t-1}) & \text{if } \sigma_t = F,
+  \end{cases}
+\]
+with $\mathrm{scheduleHorizon}(\sigma) := q_L$. Its closed-form \emph{hop capacity}, \emph{inversion deficit}, and \emph{Per-Layer \CoT\ capacity} are
+\begin{align*}
+  \Kcap(\sigma) &:= (2^{r(\sigma)} - 1) + \sum_{t : \sigma_t = F} 2^{r_{<t}(\sigma)},
+  \qquad
+  \Kcot(L, C) := (C + 1)(2^L - 1), \\
+  \mathrm{invDef}(\sigma) &:= \sum_{t : \sigma_t = F} \bigl(2^{r(\sigma)} - 2^{r_{<t}(\sigma)}\bigr).
+\end{align*}
+\end{definition}
+
+\begin{definition}[Benchmark tasks: $\PC_{k,m}$, $T\text{-}\FC$, $\DISJ_m$, and $\GV_m$]\label{def:tasks}
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{Layered Pointer Chasing ($\PC_{k,m}$, Anchor~A3 \S2.3):} Given $k$ maps $f_0, \dots, f_{k-1} : [m] \to [m]$ and $u_0 \in [m]$, define $\mathrm{hop}_0 = u_0$ and $\mathrm{hop}_{t+1} = f_t(\mathrm{hop}_t)$, with target $\mathrm{answer} = \mathrm{hop}_k \in [m]$.
+  \item \textbf{Query-Gated Function Composition ($T\text{-}\FC$, Anchor~A2 Def.~2.1):} Given $m \ge 1$ and positive widths $n_0, \dots, n_{T-2} \ge 1$, set $N_0 = m$ and $N_{\ell+1} = n_\ell N_\ell$. An instance $(z_0, w, z_f)$ comprises $z_0 \in [N_0]$, gating vector $w = (w_0, \dots, w_{T-2}) \in \prod_{j=0}^{T-2} [n_j]$, and tables $z_f^{(\ell)} : [N_\ell] \to [N_\ell]$ for $\ell < T$. Set $y_0 = z_f^{(0)}(z_0)$ and $y_{\ell+1} = z_f^{(\ell+1)}(w_\ell N_\ell + y_\ell)$, with target $\mathrm{answer} = y_{T-1} \in [N_{T-1}]$.
+  \item \textbf{Set Disjointness ($\DISJ_m$) and NAND Transcript Verification ($\GV_m$):} For $x, y, \mathrm{val} \in \{0,1\}^m$, $\DISJ_m(x, y) := [\forall u \in [m],\; \neg(x_u \land y_u)]$ and $\GV_m(x, y, \mathrm{val}) := [\forall u \in [m],\; \mathrm{val}_u = \neg(x_u \land y_u)]$.
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[Hybrid communication and finite-precision Transformer models]\label{def:models}
+Fix $P \in \N$ context players with block token counts $m_0, \dots, m_{P-1}$, a query player $Q$, schedule $\sigma \in \{R, F\}^L$, and bit-bandwidth $B \ge 1$.
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item \textbf{$\HybAR(\sigma, B)$ (\id{HybARProtocol}):} Context players $i \in [P]$ hold private states updated causally from strictly higher-indexed blocks $j > i$ via $2 B m_i$-bit messages \emph{only} on refresh steps $\sigma_t = R$ (remaining strictly frozen on $\sigma_t = F$); on every step $t$, $Q$ receives one $2B$-bit message from each $j \in [P]$ and updates its state before final readout.
+  \item \textbf{Finite-precision causal architectures:} A causal hybrid model \id{FinPrecCausalHybrid}($\sigma, B$) updates each context token $u \in [m_i]$ from $2B$-bit block summaries of all $j > i$ on $\sigma_t = R$. An $L$-layer $C$-\CoT\ decoder \id{FinPrecCausalDecoderCoT}($L, C, B$) runs an $L$-layer causal prefill (producing frozen context KV snapshots at layers $0, \dots, L-1$), emits $C$ discrete \CoT\ tokens from an arbitrary vocabulary \id{Vocab}, and on decode pass $c \in \{0, \dots, C-1\}$, layer $\ell \in [L]$, updates the active token from its current state, the \emph{full} prior decode and prompt-$w$ KV history $\mathrm{Fin}(c+1) \to \mathrm{Emb}$ at layer $\ell$, and $2B$-bit summaries from all $P$ frozen context blocks at layer $\ell$. A zero-refresh model \id{FinPrecBidirectionalFLT}($f, B$) runs $f$ frozen-KV query passes over initial context tokens.
+  \item \textbf{Sparse-bridge two-party protocols (\id{SparseBridgeProto}):} Over a bipartition $(X, Y)$ with schedule $\sigma$, each step exchanges one alternating-ownership $B_{\mathrm{msg}}$-bit query message and, if $\sigma_t = R$, at most $c$ cross-cut non-query bridge tokens each executing a $2$-way round-trip of $2 B_{\mathrm{msg}}$ bits.
+  \item \textbf{Known-Vertex Pointer-Closure:} In \id{KVAlgorithm}($\sigma$) and \id{PerLayerCoTAlgorithm}($L, C$), edge token $(\ell, u)$ knows $\{(\ell, u), (\ell+1, f_\ell(u))\}$ initially and the query knows $\{(0, u_0)\}$. At each step, an active token may attend to any subset of edges whose key vertex $(\ell, u)$ already belongs to its known-vertex set (allowing arbitrary parallel heads while precluding hardwired positional copying) and merges the attended snapshot's known-vertex sets. Under \id{KVAlgorithm}($\sigma$), all edges refresh and overwrite the single snapshot on $R$ steps; under \id{PerLayerCoTAlgorithm}($L, C$), $L-1$ prefill refreshes produce $L$ per-layer snapshots traversed sequentially across $C+1$ query passes.
+  \item \textbf{Tiled-softmax summaries:} For $S \subseteq [N]$, the real summary $M_S = (\mathrm{num}_S, \mathrm{den}_S)$ with $\mathrm{num}_S = \sum_{j \in S} e^{\langle q, K_j\rangle} V_j$ and $\mathrm{den}_S = \sum_{j \in S} e^{\langle q, K_j\rangle}$ normalizes to $\mathrm{num}_S / \mathrm{den}_S$. Its exact integer counterpart replaces $e^{\langle q, K_j\rangle}$ by weights $w_j \in \Z$ with componentwise sum $(a, d_a) + (b, d_b) = (a+b, d_a+d_b)$.
+\end{enumerate}
+\end{definition}
+
+\begin{remark}[Encoding conventions and zero unconstrained \texttt{encode}]\label{rem:conventions}
+All indices are $0$-based in Lean~4 (\id{Fin}). Reverse-causal prompt layouts place downstream layers earlier: $[f_{k-1} \mid \dots \mid f_0 \mid u_0]$ for $\PC_{k,m}$, $[z_{T-1} \mid \dots \mid z_1 \mid z_0 \mid w]$ for $T\text{-}\FC$ (storing $w$ at key $-1$ via canonical mixed-radix packing $\id{fcEncodeW}(w) = \sum_{r < T-1} w_r \prod_{j < r} n_j$), and $[\mathrm{Bob}\,(y_0\dots y_{m-1}) \mid \mathrm{Alice}\,(x, \mathrm{val}) \mid \mathrm{Query}]$ for $\GV_m$. None of our constructions admit unconstrained preprocessing/encoding fields.
+\end{remark}
+
+\section{Main Theorem 1: Multi-Layer CoT Lower Bounds and Single-Exponential \texorpdfstring{$r = 0$}{r = 0} Frozen ID}\label{sec:main1}
+
+\begin{theorem}[Main Theorem~1 --- \id{mainTheorem1Spec}]\label{thm:main1}
+The following three unconditional statements hold:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item[\textup{(1a)}] \textbf{Zero-loss $\HybAR$ reductions.} For all $L \ge 1, C \ge 0, B \ge 1$, every $L$-layer $C$-\CoT\ causal decoder (\id{FinPrecCausalDecoderCoT}) is simulated identically by some $\HybAR(R^{L-1}F^{CL+1}, B)$; every causal hybrid model (\id{FinPrecCausalHybrid}) over $\sigma$ is simulated identically by some $\HybAR(\sigma, B)$; and every $r = 0$ frozen-KV model (\id{FinPrecBidirectionalFLT}) over $f$ steps is simulated identically by some $\HybAR(F^f, B)$.
+  \item[\textup{(1b)}] \textbf{Unconditional $T\text{-}\FC$ lower bound and exact Depth $\times$ \CoT\ product separation.} For all $T \ge 1, B \ge 1$ and every schedule $\sigma$ with $|\sigma| \le T$, no $\HybAR(\sigma, B)$ solves $T\text{-}\FC$ over $(\id{hybarM}(T, B), \id{hybarNs}(T, B))$. Consequently, for all $L_1, L_2, B \ge 1$ and $C_1, C_2 \ge 0$ with $(C_1+1)L_1 < (C_2+1)L_2$, setting $T = (C_1+1)L_1$, every $(L_1, C_1, B)$ causal \CoT\ decoder errs on some instance of $T\text{-}\FC$, whereas the explicit \id{causal = true} construction $\id{decoderCoTExec}(L_2, C_2)$ achieves error $\le 1/4$ and vocabulary validity \id{true} on every instance.
+  \item[\textup{(1c)}] \textbf{Axiom-free single-exponential $r = 0$ Frozen ID on un-gated $\PC$.} For all $f \ge 1, B \ge 1$, the single-exponential bit-length $E_m(f, B) = \id{frozenEm}(f, B)$ satisfies
+  \[
+    E_m(f, B) \le 16\bigl(f^2 + f\max(1, \lceil\log_2 B\rceil)\bigr),
+  \]
+  and with $m = 2^{E_m(f, B)}$, every $\HybAR(F^f, B)$ errs on some instance of equal-domain un-gated $\PC_{f,m}$ under Convention~A ($u_0$ at context player~$0$) and on some instance of $\PC_{f+1,m}$ under Convention~B ($u_0$ held by the query player).
+\end{enumerate}
+\end{theorem}
+
+\paragraph{Proof idea.}
+Part~(1a) packs each block's $m_i$ per-token $2B$-bit summaries into a single $2B m_i$-bit message, while for \id{DecoderCoT} each context player stores its full stack of prefill layer embeddings $\ell \le t$ during the $L-1$ refresh epochs and answers all subsequent $CL+1$ decode queries without further inter-context communication. Parts~(1b) and~(1c) share a pure-$\N$ Cauchy--Schwarz rectangle-sequence extraction lemma (Lemma~\ref{lem:rect}) maintaining bipartite density $\ge \frac{2x-t}{2x}\Delta^{-1}$ whenever $\Delta \ge 4x$. In~(1b), an inductive Indistinguishable Decomposition on $T\text{-}\FC$ fixes protocol transcripts across epochs via pigeonhole, isolating an indistinguishable box of size $\ge 2$ on which the query output must err on at least one instance; in~(1c), zero inter-context messages allow replacing the doubly-exponential $8^{-T}$ recursion with constant exponent ratio $\alpha = 1/4$ and padded base $\log_2 \Delta_0 = 2Bf + E_x + 2$, followed by a $1{:}1$ reduction from Convention~B to Convention~A.
+
+\begin{lemma}[Linear-decrement rectangle extraction; \id{rectangle\_sequence\_extraction}]\label{lem:rect}
+Let $G, Z$ be finite sets with $|G| \ge 1$, let $x \ge 1$ and $\Delta \ge 4x$ be integers, let $Y \subseteq G \times Z$ satisfy $|G||Z| \le \Delta |Y|$, and let $\mathrm{Bad} : \mathrm{List}(G) \to \mathcal{P}(G)$ satisfy $\Delta^2 |\mathrm{Bad}(\mathbf{g})| \le |G|$ whenever $|\mathbf{g}| < x$. Then there exist a list $\mathbf{g} = (g_0, \dots, g_{x-1}) \in G^x$ and a subset $Z_{\mathrm{end}} \subseteq Z$ such that
+\[
+  |Z| \le \Delta^{2x}|Z_{\mathrm{end}}|,
+  \qquad
+  \forall i < x,\; g_i \notin \mathrm{Bad}(g_0, \dots, g_{i-1}),
+  \qquad
+  \{g_0, \dots, g_{x-1}\} \times Z_{\mathrm{end}} \subseteq Y.
+\]
+\end{lemma}
+
+\begin{proof}
+We construct by induction on $n \in \{0, \dots, x\}$ a list $\mathbf{g}_n$ of length $n$, subsets $Z_n \subseteq Z$ and $Y_n \subseteq Y \cap (G \times Z_n)$ satisfying $|Z| \le \Delta^{2n}|Z_n|$, $(2x - n)|G||Z_n| \le 2x\Delta |Y_n|$, $\mathbf{g}_n \times Z_n \subseteq Y$, and $g_i \notin \mathrm{Bad}(g_0, \dots, g_{i-1})$ for $i < n$. At $n = 0$, take $\mathbf{g}_0 = ()$, $Z_0 = Z$, $Y_0 = Y$. For the step $n \to n + 1$ ($n < x$), define $G_{\mathrm{ok}} := \{g \in G \setminus \mathrm{Bad}(\mathbf{g}_n) : |Z_n| \le \Delta^2 |Y_n(g)|\}$ where $Y_n(g) := \{z \in Z_n : (g, z) \in Y_n\}$, and let $Y_{\mathrm{ok}} := \{(g, z) \in Y_n : g \in G_{\mathrm{ok}}\}$. Pairs in $Y_n \setminus Y_{\mathrm{ok}}$ either have $g \in \mathrm{Bad}(\mathbf{g}_n)$ (at most $|\mathrm{Bad}(\mathbf{g}_n)||Z_n| \le |G||Z_n|/\Delta^2$ pairs) or have $\Delta^2 |Y_n(g)| < |Z_n|$ (at most $|G||Z_n|/\Delta^2$ pairs). Hence
+\[
+  \Delta^2 |Y_n \setminus Y_{\mathrm{ok}}| \le 2 |G||Z_n|.
+\]
+Because $\Delta \ge 4x$ implies $2\Delta \cdot 2x \le \Delta^2$, multiplying the density hypothesis by $\Delta$ and subtracting $Y_n \setminus Y_{\mathrm{ok}}$ yields
+\[
+  (2x - n - 1)|G||Z_n| \le 2x\Delta |Y_{\mathrm{ok}}| = 2x\Delta \sum_{g \in G_{\mathrm{ok}}} |Y_n(g)|,
+\]
+which in particular forces $G_{\mathrm{ok}} \neq \emptyset$ since $2x - n - 1 \ge x \ge 1$. On the other hand, letting $d(z) = |\{g \in G : (g, z) \in Y_n\}|$ be the column degree, double counting and integer Cauchy--Schwarz ($\bigl(\sum_{z \in Z_n} d(z)\bigr)^2 \le |Z_n|\sum_{z \in Z_n} d(z)^2$) give
+\begin{align*}
+  \sum_{g \in G_{\mathrm{ok}}} |\{(g', z) \in Y_n : z \in Y_n(g)\}|
+  &\ge \sum_{z \in Z_n} d_{\mathrm{ok}}(z)\,d(z)
+   \ge \sum_{z \in Z_n} d_{\mathrm{ok}}(z)^2
+   \ge \frac{|Y_{\mathrm{ok}}|^2}{|Z_n|}.
+\end{align*}
+Since $|Y_{\mathrm{ok}}| \ge \frac{2x - n - 1}{2x\Delta}|G||Z_n|$, comparing $\sum_{g \in G_{\mathrm{ok}}} (2x - n - 1)|G||Y_n(g)|$ against $2x\Delta \sum_{g \in G_{\mathrm{ok}}} |Y_n \cap (G \times Y_n(g))|$ shows that the latter sum dominates the former. By averaging over nonempty $G_{\mathrm{ok}}$, there exists $g \in G_{\mathrm{ok}}$ such that setting $Z_{n+1} := Y_n(g)$ and $Y_{n+1} := Y_n \cap (G \times Z_{n+1})$ preserves all invariants with $|Z| \le \Delta^{2n}|Z_n| \le \Delta^{2(n+1)}|Z_{n+1}|$. Taking $n = x$ finishes the proof.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main1}]
+\textbf{Part~(1a).} For $\mathrm{FinPrecCausalHybrid}(\sigma, B)$, set each context player's state to its token-embedding table $\mathrm{Fin}(m_i) \to \mathrm{Emb}$ and pack the $m_i$ summaries of $2B$ bits from block $j > i$ into a single $2B m_i$-bit vector (\id{packBits}/\id{unpackBits}); an immediate induction over prefix length $n \le |\sigma|$ gives exact state and output equality. For $\mathrm{FinPrecBidirectionalFLT}(f, B)$, context players keep their initial embeddings constant across all $f$ frozen steps $F^f$, matching $\HybAR(F^f, B)$ identically.
+
+For $\mathrm{FinPrecCausalDecoderCoT}(L, C, B)$ with $L \ge 1$, define $\sigma = R^{L-1} F^{CL+1}$ (length $(C+1)L$). Each context player $i$ stores a layer-stack of all prefill embeddings $\ell \le \min(t, L-1)$ computed so far; during the $L-1$ refresh epochs $t = 0, \dots, L-2$, layer $t$ block summaries from $j > i$ are packed into $2B m_i$ bits to compute layer $t+1$ embeddings, so by epoch $L-1$ every player $i$ holds all $L$ frozen prefill snapshots $\ell \in \{0, \dots, L-1\}$ locally without any further inter-context communication. Meanwhile, $Q$ tracks the current pass/layer state and full decode KV history $\mathrm{Fin}(c+1) \to \mathrm{Fin}(L) \to \mathrm{Emb}$: epochs $0, \dots, L-1$ simulate the $L$ prefill query layers (using snapshot $\ell$ at epoch $\ell$), and for each decode pass $c \in \{0, \dots, C-1\}$, epochs $L + cL + \ell$ ($\ell = 0, \dots, L-1$) simulate layer $\ell$ of pass $c$ using $2B$-bit summaries from each frozen block $j$'s cached layer-$\ell$ snapshot. Induction on prefill layers and decode passes proves exact output equality $H.\mathrm{eval}(x, w) = M.\mathrm{eval}(x, w)$. Moreover, any $\HybAR(\sigma, B)$ with $|\sigma| \le T$ embeds into an all-$R$ protocol of length $T$ by ignoring extra context messages on $F$ steps and padding trailing dummy epochs (\id{normalizeHybARToAllR\_eval}).
+
+\textbf{Part~(1b).} Fix $T \ge 1, B \ge 1$. Define the exact power-of-$2$ parameters:
+\[
+  E_K = 4\left\lfloor \frac{\lceil\log_2 B\rceil + 3\lceil\log_2 T\rceil + 3T^2 + 9}{2}\right\rfloor,
+  \quad
+  E_m = E_K\Bigl(1 + \sum_{j=0}^{T-1} 8^j\Bigr),
+  \quad
+  E_{n_j} = 4 E_K 8^{T - j - 2},
+\]
+with $m = 2^{E_m}$, $n_j = 2^{E_{n_j}}$, $K = 2^{E_K}$, $x_\ell = K^{8^{T-\ell-1}}$, and $N_\ell = m \prod_{j < \ell} n_j$.
+
+If $T = 1$, an instance is $(z_0, z_f^{(0)})$ with $z_0 \in [m]$ and $z_f^{(0)} : [m] \to [m]$. Fixing $z_0 = 0$, the single epoch sends at most $2B$ bits from player~$1$ ($z_f^{(0)}$) to $Q$. Since $E_m = 2 E_K \ge 32$ and $2B < 2^{E_m} = m$, two maps $f, f'$ with $f(0) \neq f'(0)$ share the same $2B$-bit message, so $Q$ outputs the same value on both and errs on at least one.
+
+If $T \ge 2$, normalize $H$ to an all-$R$ protocol of length $T$ and set $S_n := \sum_{j < T-1} E_{n_j}$, $E_{N_\ell} := E_m + \sum_{j < \ell} E_{n_j}$, $E_{\Delta_\ell} := E_K/2 + \sum_{r < \ell-1} E_{x_r} + S_n$, $\log_2 \Delta_\ell := 4 \cdot 2^{E_{\Delta_\ell}}$, doubly-exponential $\Delta_\ell := 2^{\log_2 \Delta_\ell}$, $\theta_k := \sum_{r \le k} E_{x_r} + \sum_{j < k-1} E_{n_j} - 3Tk$, and $\Theta_k := 2^{\theta_k}$. By induction on $p \in \{0, \dots, T-2\}$ (with suffix length $r = T - 1 - p$ and density index $\ell = p + 2 \in \{2, \dots, T\}$), we maintain an \emph{Indistinguishable Decomposition} (\id{HybARIDInvariant}): a prefix box $P_0 \times \prod_{j=0}^{p} P_{f,j}$ ($|P_0| = x_0$, $|P_{f,j}| \le x_{j+1}$), an active prefix-gating set $B_{\mathrm{set}}$ inside the box of size $|B_{\mathrm{set}}| \ge \Theta_{p+1}$ with injective prefix evaluation into $[N_p]$, and a suffix set $Y \subseteq \mathrm{FcSuf}_{p+1, r}$ of density $|\mathrm{FcSuf}_{p+1, r}| \le \Delta_{p+2} |Y|$ such that for all $a$ in the box, $y_1, y_2 \in Y$, and $w$, all prefix context states $i \le p+1$ and $Q$'s state agree identically through epoch $p+1$.
+
+For the base $p = 0$ ($\ell = 2$, \id{hybar\_id\_base}), choose $P_0 \subseteq [m]$ of size $x_0$ and fix the epoch-$0$ message from player~$1$ ($z_f^{(0)}$) to $Q$ across all $|W| = 2^{S_n}$ gating vectors ($2B \cdot 2^{S_n}$ bits, with $4B \cdot 2^{S_n} \le x_0$ by \id{hybar\_init\_bits\_Q1}), obtaining a dense fiber $G_0' \subseteq [m]^{[m]}$. Using \id{card\_bad\_image\_avoid\_root} (with $E_K/4 + E_{x_0} + E_{x_1} + 2 \le E_m$), greedily pick $x_1$ functions in $G_0'$ avoiding bad collisions on $P_0$ and lift via \id{extract\_disjoint\_lifts} to $B_{\mathrm{set}}$ of size $\ge x_1(x_0/8^T) = \Theta_1$. Then fix all epoch-$0$ messages from suffix tuples $y \in \mathrm{FcSuf}_{1,T-1}$ to $Q$ (over $W$), player~$0$ (over $P_0$), and player~$1$ (over $P_{f,0}$): the combined bit cost $(T-1)\cdot 2B \cdot (2^{S_n} + x_0 + m x_1) \le \log_2 \Delta_2$ (\id{hybar\_init\_bits\_Y2}) yields $Y$ with $|\mathrm{FcSuf}_{1,T-1}| \le \Delta_2 |Y|$.
+
+For the inductive step $p \to p + 1$ ($p + 2 < T$, $\ell = p + 2$, \id{hybar\_id\_step}), first fix epoch-$(p+1)$ messages from the suffix to $Q$ to obtain $Y' \subseteq Y$ of density $\le \Delta_\ell^2$. Split $\mathrm{FcSuf}_{p+1, r} \cong \mathrm{FcFun}_{p+1} \times \mathrm{FcSuf}_{p+2, r-1}$ and invoke Lemma~\ref{lem:rect} on $Y'$ with $x = x_\ell$ and $\Delta = \Delta_\ell^2 \ge 4 x_\ell$. Here the bad-map bound $(\Delta_\ell^2)^2 |\mathrm{Bad}| \le |\mathrm{FcFun}_{p+1}|$ follows from \id{card\_bad\_image\_avoid\_root} on $S = \mathrm{evalFcPre}(B_{\mathrm{set}}) \times [n_p] \subseteq [N_{\ell-1}]$ using $E_K/4 + \sum_{r \le \ell} E_{x_r} + \sum_{j < \ell-1} E_{n_j} + 2 \le E_{N_{\ell-1}}$ (\id{hybar\_dom\_bound}) and $4\log_2 \Delta_\ell < n_{\ell-2}\Theta_{\ell-1} \le |S|$ (proved via $4 + E_{\Delta_\ell} < E_{n_{\ell-2}} + \theta_{\ell-1}$, \id{hybar\_step\_delta\_sq\_lt}). Applying \id{extract\_disjoint\_lifts} produces $B_{\mathrm{next}}$ of size $\ge \Theta_\ell$, and fixing messages from the remaining suffix $Z_{\mathrm{end}}$ to player~$p+2$ (epochs $0, \dots, p+1$) and to prefix players $0, \dots, p+1$ (epoch $p+1$) costs at most $\log_2 \Delta_{\ell+1}$ bits combined with $4 x_\ell \log_2 \Delta_\ell$ (\id{hybar\_step\_next\_delta\_budget}), preserving density $\le \Delta_{\ell+1}$.
+
+At the final level $p = T - 2$ ($\ell = T, r = 1$), fixing epoch-$(T-1)$ messages from the final table $y \in \mathrm{FcSuf}_{T-1,1} \cong [D]^{[D]}$ ($D = N_{T-1} \ge 2$) to $Q$ yields $Y_{\mathrm{fin}}$ of density $D^D \le \Delta_T^2 |Y_{\mathrm{fin}}|$ on which $Q$'s final state is invariant across $Y_{\mathrm{fin}}$ for all $(a, w)$ in the box. Let $S_T \subseteq [D]$ be the injective image of $B_{\mathrm{set}} \times [n_{T-2}]$ under \id{mixedRadixIdx}, so $|S_T| \ge n_{T-2}\Theta_{T-1}$. If $H$ solved every instance, every $y \in Y_{\mathrm{fin}}$ would agree with a fixed $y_{\mathrm{ref}} \in Y_{\mathrm{fin}}$ on all $v \in S_T$; counting maps agreeing on $S_T$ (\id{card\_agree\_on\_set\_mul}: $D^{|S_T|}|\mathrm{agree}| = D^D$) forces $D^{|S_T|}|Y_{\mathrm{fin}}| \le D^D \le \Delta_T^2|Y_{\mathrm{fin}}|$, hence $D^{|S_T|} \le \Delta_T^2 = 2^{2\log_2 \Delta_T}$. Yet $4 + E_{\Delta_T} < E_{n_{T-2}} + \theta_{T-1}$ (\id{hybar\_step\_delta\_sq\_lt}) implies $2\log_2 \Delta_T < 4\log_2 \Delta_T < n_{T-2}\Theta_{T-1} \le |S_T|$ and thus $\Delta_T^2 < 2^{|S_T|} \le D^{|S_T|}$, a contradiction.
+
+Combining~(1a) with this lower bound yields the Depth $\times$ \CoT\ separation: whenever $(C_1+1)L_1 < (C_2+1)L_2$, setting $T = (C_1+1)L_1 \ge 1$ gives $T + 1 \le (C_2+1)L_2$; every $\mathrm{DecoderCoT}(L_1, C_1, B)$ reduces to $\HybAR$ of length $T$ and fails on $T\text{-}\FC$, while Theorem~\ref{thm:main4} proves that \id{decoderCoTExec}$(L_2, C_2)$ solves every instance within error $\le 1/4$ and vocabulary flag \id{true}.
+
+\textbf{Part~(1c).} Fix $f \ge 1, B \ge 1$ and set
+\[
+  E_x = \max\bigl(8,\; \lceil\log_2 B\rceil + \lceil\log_2 f\rceil + 3f + 6\bigr),
+  \qquad
+  E_m = 4\left(\left\lfloor \frac{1 + (f+1)E_x + 2}{3}\right\rfloor + 1\right),
+\]
+$x = 2^{E_x}$, and $m = 2^{E_m}$. Letting $b' = \max(1, \lceil\log_2 B\rceil)$, we have $\lceil\log_2 f\rceil \le f - 1$ (since $f \le 2^{f-1}$), so $E_x \le b' + 4f + 5$. Hence $(f+1)E_x + 4 \le 12 f^2 + 12 f b'$, dividing by $3$ and multiplying by $4$ gives $E_m \le 16(f^2 + f b')$.
+
+In $\HybAR(F^f, B)$ (zero refresh steps), every context player's state remains identically its initial state across all $f$ epochs. Using $0$-based level index $k \in \{0, \dots, f-1\}$, define the padded base $\log_2 \Delta_0 := 2Bf + E_x + 2$ and recurrence $\log_2 \Delta_{k+1} = 2x \log_2 \Delta_k + 2Bf x^{k+1}$ ($k \ge 0$). Induction yields the closed form
+\[
+  \log_2 \Delta_k = \bigl(2Bf(2^{k+1} - 1) + (E_x + 2)2^k\bigr)\, x^k \qquad (k \ge 0),
+\]
+so $\log_2 \Delta_k \ge E_x + 2$ and hence $\Delta_k = 2^{\log_2 \Delta_k} \ge 4x$ holds unconditionally for \emph{all} $k \ge 0$ including $k = 0$. Using $E_x \ge \lceil\log_2 B\rceil + \lceil\log_2 f\rceil + 3f + 6$ and $d + 2 \le 2^{d-2}$ for $d \ge 8$, we verify $2\log_2 \Delta_k < s_{\min}(k) := 2^{(k+1) E_x - 2k}$ for every $k \in \{0, \dots, f-1\}$, while $E_m/4 + (k+2)E_x + 2 \le E_m$ (\id{frozen\_bad\_dom\_bound}) ensures the bad-map fraction is $\le \Delta_k^{-2}$ at every level.
+
+Under Convention~A (player~$0$ holds $u_0 \in [m]$ and player $j \in \{1, \dots, f\}$ holds $f_{j-1} \in G := [m]^{[m]}$), we prove by induction on $k \in \{0, \dots, f-1\}$ (with $r = f - k \ge 1$, \id{frozen\_id\_level}) that there exist $A_k \subseteq \PC_{k,m}$, $Y_k \subseteq G^r$, and $q^*_k : A_k \to Q\text{-state}$ satisfying $s_{\min}(k) \le |A_k| \le x^{k+1}$, injectivity of $a \mapsto a.\mathrm{answer}$ on $A_k$, $|G|^r \le \Delta_k |Y_k|$, and $Q$-state invariance after round $k$: for every $a \in A_k$ and $y \in Y_k$, $Q$'s state after $k+1$ rounds on the glued instance $(a, y)$ equals $q^*_k(a)$ independently of $y$.
+For $k = 0$ ($r = f$), let $A_0$ consist of $x$ distinct initial vertices $u_0 \in [m]$ ($|A_0| = x = s_{\min}(0)$) and fix by pigeonhole the round-$0$ messages sent to $Q$ by all $f$ suffix players evaluated at $Q$'s fixed initial state ($2Bf$ bits), giving $Y_0 \subseteq G^f$ with $|G|^f \le 2^{2Bf}|Y_0| \le \Delta_0 |Y_0|$; because player~$0$'s round-$0$ message depends only on $u_0$, $Q$'s state after round~$0$ depends solely on $a \in A_0$.
+For $k \to k + 1$ ($k + 1 + r = f, r \ge 1$), split $G^{r+1} \cong G \times G^r$, let $S = \{a.\mathrm{answer} : a \in A_k\}$ ($|S| = |A_k|$), and invoke Lemma~\ref{lem:rect} on $Y_k \subseteq G \times G^r$ with $\Delta = \Delta_k \ge 4x$ and bad-map bound $\Delta_k^2 |\mathrm{Bad}| \le |G|$ (\id{card\_bad\_image\_avoid\_root} with $\alpha = 1/4$), yielding $x$ maps $g_0, \dots, g_{x-1} \in G$ and $Z_{\mathrm{end}} \subseteq G^r$ with $|G|^r \le \Delta_k^{2x}|Z_{\mathrm{end}}|$ and $\{g_i\} \times Z_{\mathrm{end}} \subseteq Y_k$. Applying \id{extract\_disjoint\_lifts} builds $A_{k+1} \subseteq \PC_{k+1,m}$ with $s_{\min}(k+1) = x\lfloor s_{\min}(k)/4\rfloor \le |A_{k+1}| \le x^{k+2}$ and injective answers. Fixing by pigeonhole the round-$(k+1)$ messages from all $r \le f$ remaining suffix players across all $|A_k| \le x^{k+1}$ frozen query states $q^*_k(a)$ costs at most $|A_k|\cdot r \cdot 2B \le 2Bf x^{k+1}$ bits, producing $Y_{k+1} \subseteq Z_{\mathrm{end}}$ with $|G|^r \le \Delta_k^{2x} 2^{2Bf x^{k+1}}|Y_{k+1}| = \Delta_{k+1}|Y_{k+1}|$ and $Q$-state invariance after round $k + 1$.
+Finally, at $k = f - 1$ ($r = 1$, \id{frozen\_convA\_lower\_bound}), if $H$ solved every instance, every final map $y \in Y_{f-1} \subseteq G$ would have to satisfy $y(v) = H.\mathrm{readout}(q^*_{f-1}(a))$ on all $v = a.\mathrm{answer} \in S$ ($|S| = |A_{f-1}| \ge s_{\min}(f-1)$). Counting maps agreeing on $S$ (\id{card\_agree\_on\_set\_mul}) gives $m^{|S|}|Y_{f-1}| \le |G| \le \Delta_{f-1}|Y_{f-1}|$, so $m^{|S|} \le \Delta_{f-1}$; yet $\log_2 \Delta_{f-1} < 2\log_2 \Delta_{f-1} < s_{\min}(f-1) \le |S|$ yields $\Delta_{f-1} < 2^{|S|} \le m^{|S|}$ ($m \ge 2$), a contradiction.
+
+Finally, for Convention~B on $\PC_{f+1, m}$ ($Q$ holds $u_0$, context players $0, \dots, f$ hold $g_0, \dots, g_f$), given any Convention~B protocol $H_B$, build a Convention~A protocol $H_A$ on $\PC_{f, m}$ by setting $Q$'s input to $0 \in [m]$, mapping Convention~A's $u_0$ to the constant map $g_0(\cdot) \equiv u_0$ at player~$0$, and placing $f_0, \dots, f_{f-1}$ at players $1, \dots, f$. Since $\mathrm{hop}_1 = g_0(0) = u_0$, the answers coincide identically, so $H_A$'s failure instance lifts $1{:}1$ to a failure instance for $H_B$.
+\end{proof}
+
+\section{Main Theorem 2: Schedule Optimality, Pointer-Closure IFF, CoT Dominance, and Pareto/SLA Laws}\label{sec:main2}
+
+\begin{theorem}[Main Theorem~2 --- \id{mainTheorem2Spec}]\label{thm:main2}
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item[\textup{(2a)}] \textbf{Interleaved schedule calculus.} For every schedule $\sigma \in \{R, F\}^{r+f}$: $\mathrm{scheduleHorizon}(\sigma) = \Kcap(\sigma)$ and $c_{r+f} = 2^r$; for all $\mathrm{pre}, \mathrm{suf}$,
+  \[
+    \Kcap(\mathrm{pre}\,RF\,\mathrm{suf}) = \Kcap(\mathrm{pre}\,FR\,\mathrm{suf}) + 2^{r(\mathrm{pre})};
+  \]
+  $\Kcap(R^r F^f) = (f+1)2^r - 1 = \Kcap(\sigma) + \mathrm{invDef}(\sigma)$ and $\Kcap(F^f R^r) = f + 2^r - 1$; and $f + 2^r - 1 \le \Kcap(\sigma) \le (f+1)2^r - 1$, with both inequalities strict whenever $r \ge 1, f \ge 1$ and $\sigma \notin \{F^f R^r, R^r F^f\}$.
+  \item[\textup{(2b)}] \textbf{Known-Vertex Pointer-Closure \textup{IFF} and Top-Layer Loop dominance over Per-Layer \CoT.} For all $k \ge 1, m \ge 2$ and every $\sigma$ (resp.\ $L \ge 1, C \ge 0$):
+  \[
+    \bigl(\exists A \in \id{KVAlgorithm}(k, m, \sigma),\; A\text{ solves }\PC_{k,m}\bigr) \iff k \le \Kcap(\sigma),
+  \]
+  \[
+    \bigl(\exists A \in \id{PerLayerCoTAlgorithm}(k, m, L, C),\; A\text{ solves }\PC_{k,m}\bigr) \iff k \le \Kcot(L, C).
+  \]
+  At $C = 0$, $\Kcap(R^{L-1}F^1) = \Kcot(L, 0) = 2^L - 1$ ($L \ge 1$). For every $L \ge 2, C \ge 1$,
+  \[
+    \Kcap(R^{L-1}F^{CL+1}) = \Kcot(L, C) + C\bigl((L - 2)2^{L-1} + 1\bigr) > \Kcot(L, C),
+  \]
+  with excess $\ge C$ and $C$-slope ratio $\frac{L \cdot 2^{L-1}}{2^L - 1} > \frac{L}{2}$.
+  \item[\textup{(2c)}] \textbf{Discrete-convex Pareto frontier and SLA minimum-refresh law.} For all $k \ge 1$ and $\lambda > 0$: the forward difference $\Delta(r) := \Obj_\lambda(r+1; k) - \Obj_\lambda(r; k) = \lambda - \lceil\lfloor k/2^r\rfloor/2\rceil$ is monotone non-decreasing on $\N$; $r^* = 0$ minimizes $\Obj_\lambda(\cdot; k)$ iff $\lambda \ge \lceil k/2\rceil$; for $r^* \ge 1$, $r^*$ minimizes $\Obj_\lambda(\cdot; k)$ iff $\lceil\lfloor k/2^{r^*}\rfloor/2\rceil \le \lambda \le \lceil\lfloor k/2^{r^*-1}\rfloor/2\rceil$. Moreover, for any $L_{\max}$ with $k + 1 \le 2^{L_{\max}}$, $\rmin(k, L_{\max}) := \min\{r \le L_{\max} : (L_{\max}-r+1)2^r - 1 \ge k\}$ is the minimum refresh count among all feasible schedules of length $\le L_{\max}$, satisfies $\rmin = 0 \iff k \le L_{\max}$, and when $0 < \rmin < L_{\max}$ the front-loaded schedule $R^{\rmin} F^{L_{\max}-\rmin}$ uniquely maximizes hop capacity among all length-$L_{\max}$ schedules using $\rmin$ refreshes.
+\end{enumerate}
+\end{theorem}
+
+\paragraph{Proof idea.}
+Part~(2a) follows by structural induction on $\sigma$, showing that prepending $R$ doubles all subsequent frozen weights while prepending $F$ adds $1$. For~(2b), the forward directions construct canonical pointer-doubling algorithms storing the furthest reachable vertex, while the reverse directions prove an invariant bounding the maximum layer index ever entering any edge's or query's known-vertex set; when $k > \Kcap(\sigma)$ (or $k > \Kcot(L, C)$), flipping the last edge $f_{k-1}(u_{k-1})$ between $0$ and $1$ leaves the entire query trace identical yet changes the answer ($m \ge 2$). Part~(2c) uses the exact integer identity $\lfloor a/2\rfloor + \lceil a/2\rceil = a$ to prove monotonicity of $\Delta(r)$ and applies~(2a) to establish unique SLA front-loading optimality.
+
+\begin{proof}[Proof of Theorem~\ref{thm:main2}]
+\textbf{Part~(2a).} By induction on $\sigma$, folding the step map from an arbitrary initial state $(c, q)$ yields $(c \cdot 2^{r(\sigma)},\; q + c \cdot \Kcap(\sigma))$: for $\sigma = R \tau$, the first step updates $(c, q) \mapsto (2c, q+c)$, and since $r_{<t+1}(R\tau) = 1 + r_{<t}(\tau)$, we have
+\[
+  c + 2c\Kcap(\tau) = c\Bigl(1 + 2(2^{r(\tau)} - 1) + \sum_{t : \tau_t = F} 2^{1 + r_{<t}(\tau)}\Bigr) = c\,\Kcap(R\tau).
+\]
+For $\sigma = F\tau$, the first step gives $(c, q+c)$ and $r_{<t+1}(F\tau) = r_{<t}(\tau)$, so $c + c\Kcap(\tau) = c\Kcap(F\tau)$. Evaluating at $(1, 0)$ yields $\mathrm{scheduleHorizon}(\sigma) = \Kcap(\sigma)$ and $c_{r+f} = 2^r$.
+
+For the adjacent swap, splitting at $\mathrm{pre}$ gives state $(c, q) = (2^{r(\mathrm{pre})}, \Kcap(\mathrm{pre}))$. Applying $RF$ produces $(2c, q + 3c)$ whereas applying $FR$ produces $(2c, q + 2c)$, leaving the context horizon identical for $\mathrm{suf}$ and shifting the query horizon by exactly $+c = +2^{r(\mathrm{pre})}$. Adding $\Kcap(\sigma)$ and $\mathrm{invDef}(\sigma)$ term-by-term over $F$-positions gives $(2^r - 1) + f \cdot 2^r = (f+1)2^r - 1 = \Kcap(R^r F^f)$, while $\Kcap(F^f R^r) = (2^r - 1) + f \cdot 1$. Because $0 \le r_{<t}(\sigma) \le r$ for every $F$-position, $f + 2^r - 1 \le \Kcap(\sigma) \le (f+1)2^r - 1$. If $r, f \ge 1$ and $\sigma \neq R^r F^f$, then some $F$ precedes some $R$, so that $F$-position satisfies $r_{<t}(\sigma) < r$ and contributes strictly less than $2^r$, giving $\Kcap(\sigma) < \Kcap(R^r F^f)$; symmetrically, if $\sigma \neq F^f R^r$, some $R$ precedes some $F$, giving $r_{<t}(\sigma) \ge 1$ and $\Kcap(\sigma) > \Kcap(F^f R^r)$.
+
+\textbf{Part~(2b).} Fix $k \ge 1, m \ge 2$. For sufficiency in \id{KVAlgorithm}($\sigma$), let the state store a single vertex $(\ell, v) \in \{0, \dots, k\} \times [m]$ (initialized to $(\ell+1, f_\ell(u))$ at edge $(\ell, u)$ and $(0, u_0)$ at query). At each step, an active token holding $(\ell, v)$ with $\ell < k$ attends solely to the valid known key $(\ell, v)$ and copies that snapshot's stored vertex (keeping $(k, v)$ fixed at the sink). Induction on step $t$ shows that every edge $(\ell, u)$ holds $\mathrm{walk}(\ell, u, c_t)$ (capped at layer $k$) and the query holds $\mathrm{walk}(0, u_0, q_t)$. When $k \le \Kcap(\sigma) = q_L$, readout returns $\mathrm{hop}_k = \mathrm{answer}$.
+
+For necessity, define the horizon invariant on any \id{KVAlgorithm}($\sigma$): after $t$ steps, (i) every vertex $(\ell', v)$ in edge $(\ell, u)$'s known set satisfies $\ell' \le \ell + c_t$, (ii) the same holds for the active snapshot with the latest refresh's $c$-horizon, and (iii) every vertex $(\ell', v)$ in the query's known set satisfies $\ell' \le q_t$. Base $t = 0$ holds because edge $(\ell, u)$ starts with layers $\ell, \ell+1$ ($c_0 = 1$) and query starts with layer $0$ ($q_0 = 0$). On step $t+1$, any edge $(\ell_1, v_1)$ attended by the query must satisfy $\ell_1 \le q_t$, so merging its snapshot (whose vertices have layer $\le \ell_1 + c_t$) yields layers $\le q_t + c_t = q_{t+1}$; similarly on an $R$ step, edge $(\ell, u)$ merges snapshots at layer $\le \ell + c_t$, yielding layers $\le \ell + 2c_t = \ell + c_{t+1}$. Now suppose $k > \Kcap(\sigma) = q_L$ and consider two instances $\mathrm{inst}_0, \mathrm{inst}_1$ identical on layers $0, \dots, k-2$ (all mapping $u \mapsto 0$) and differing solely on the last layer $f_{k-1}(\cdot) \equiv 0$ vs.\ $f_{k-1}(\cdot) \equiv 1$ (distinct since $m \ge 2$). Because the query never acquires any vertex at layer $k-1$ before the final step (and even at step $L$, layer $k$ is never reached since $q_L < k$), and no snapshot reachable by the query before termination contains an edge at layer $k-1$ whose outgoing layer-$k$ endpoint differs within the query's horizon, an induction on $t$ proves that the query state is identical on $\mathrm{inst}_0$ and $\mathrm{inst}_1$. Thus the readout agrees on both instances while their answers $0 \neq 1$ differ, contradiction.
+
+The exact same upper/lower argument applies to \id{PerLayerCoTAlgorithm}($L, C$): prefill layer $j \in \{0, \dots, L-1\}$ produces snapshot horizon $2^j$, so traversing layers $0, \dots, L-1$ increases the query horizon by $\sum_{j=0}^{L-1} 2^j = 2^L - 1$ per pass, giving total horizon $(C+1)(2^L - 1) = \Kcot(L, C)$ across $C+1$ passes. Finally, expanding directly gives $\Kcap(R^{L-1}F^1) = 2 \cdot 2^{L-1} - 1 = 2^L - 1 = \Kcot(L, 0)$ for $L \ge 1$, and for $L \ge 2, C \ge 1$,
+\[
+  \Kcap(R^{L-1}F^{CL+1}) - \Kcot(L, C)
+  = (CL + 2)2^{L-1} - 1 - (C+1)(2^L - 1)
+  = C\bigl((L - 2)2^{L-1} + 1\bigr) \ge C > 0,
+\]
+and $L(2^L - 1) < L \cdot 2^L = 2(L \cdot 2^{L-1})$, so the $C$-slope ratio exceeds $L/2$.
+
+\textbf{Part~(2c).} Since $\lfloor k / 2^{r+1} \rfloor = \lfloor \lfloor k / 2^r \rfloor / 2 \rfloor$ and $a - \lfloor a/2\rfloor = \lceil a/2\rceil$ for every $a \in \N$,
+\[
+  \Delta(r) = \Obj_\lambda(r+1; k) - \Obj_\lambda(r; k) = \lambda - \bigl\lceil \lfloor k / 2^r \rfloor / 2 \bigr\rceil.
+\]
+Because $r \mapsto \lfloor k/2^r \rfloor$ is antitone and $a \mapsto \lceil a/2\rceil$ is monotone, $\Delta(r)$ is monotone non-decreasing on $\N$. By telescoping $\Obj_\lambda(r; k) - \Obj_\lambda(r^*; k)$ as a sum of $\Delta(j)$ (for $r > r^*$) or $-\Delta(j)$ (for $r < r^*$), $r^* = 0$ is a global minimizer iff $\Delta(0) \ge 0$, i.e.\ $\lambda \ge \lceil k/2\rceil$; for $r^* \ge 1$, $r^*$ is a global minimizer iff $\Delta(r^*-1) \le 0 \le \Delta(r^*)$, i.e.\ $\lceil\lfloor k/2^{r^*}\rfloor/2\rceil \le \lambda \le \lceil\lfloor k/2^{r^*-1}\rfloor/2\rceil$.
+
+For the SLA law, set $\mathrm{slaCap}(L_{\max}, r) = (L_{\max}-r+1)2^r - 1 = \Kcap(R^r F^{L_{\max}-r})$. For $r < L_{\max}$, $\mathrm{slaCap}(L_{\max}, r+1) - \mathrm{slaCap}(L_{\max}, r) = (L_{\max}-r-1)2^r \ge 0$, so $\mathrm{slaCap}$ is monotone non-decreasing in $r \in [0, L_{\max}]$ with top value $2^{L_{\max}} - 1 \ge k$. Hence the set $\{r \le L_{\max} : k \le \mathrm{slaCap}(L_{\max}, r)\}$ is nonempty and its minimum $\rmin(k, L_{\max})$ satisfies all claimed bounds: any schedule $\sigma$ with $|\sigma| \le L_{\max}$ and $k \le \Kcap(\sigma)$ satisfies $k \le \Kcap(R^{r(\sigma)} F^{L_{\max}-r(\sigma)}) = \mathrm{slaCap}(L_{\max}, r(\sigma))$ by~(2a), forcing $\rmin \le r(\sigma)$; $\rmin = 0 \iff k \le \mathrm{slaCap}(L_{\max}, 0) = L_{\max}$; and when $0 < \rmin < L_{\max}$, Part~(2a) guarantees strict maximality of $R^{\rmin} F^{L_{\max}-\rmin}$.
+\end{proof}
+
+\section{Main Theorem 3: Fooling Sets, Sparse-Bridge Bounds, and the Causal \texorpdfstring{$r = 0 \to 1$}{r = 0 -> 1} Verification Collapse}\label{sec:main3}
+
+\begin{theorem}[Main Theorem~3 --- \id{mainTheorem3Spec}]\label{thm:main3}
+For every $m \ge 1$:
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item[\textup{(3a)}] \textbf{Self-contained constant-$1$ fooling-set and $c$-bridge hybrid lower bounds.} Every deterministic $d$-bit two-party protocol tree computing $\DISJ_m$ satisfies $d \ge m$. Every deterministic $c$-bridge hybrid protocol \id{SparseBridgeProto}$(c, B_{\mathrm{msg}}, \sigma)$ computing either $\DISJ_m$ or $\GV_m$ satisfies
+  \[
+    \bigl((2c + 1)r(\sigma) + f(\sigma)\bigr)\,B_{\mathrm{msg}} \ge m,
+  \]
+  and in particular at $r(\sigma) = 0$ ($c = 0$), every pure frozen-KV protocol requires $f B_{\mathrm{msg}} \ge m$.
+  \item[\textup{(3b)}] \textbf{Causal and bidirectional $r = 0 \to 1$ verification collapse.} For all $x, y, \mathrm{val} \in \{0,1\}^m$ and \emph{both} $\mathrm{causal} \in \{\mathrm{false}, \mathrm{true}\}$, the explicit $2$-step ($R^1 F^1$) width-$11$ single-head tiled-softmax construction $\id{gvScore}(m, x, y, \mathrm{val}, \mathrm{causal})$ satisfies
+  \begin{align*}
+    \id{gvScore}(m, x, y, \mathrm{val}, \mathrm{causal}) < \frac{1}{2} &\iff \GV_m(x, y, \mathrm{val}) = \mathrm{true}, \\
+    \left|\frac{1}{2} - \id{gvScore}(m, x, y, \mathrm{val}, \mathrm{causal})\right| &\ge \frac{1}{4}.
+  \end{align*}
+\end{enumerate}
+\end{theorem}
+
+\paragraph{Proof idea.}
+For~(3a), induction on the protocol shows that any two input pairs producing the same transcript satisfy the rectangle property, while the $2^m$ complementary pairs $\{(x, \bar{x})\}$ form a fooling set on $\DISJ_m$ (which embeds $1{:}1$ into $\GV_m$ via $\mathrm{val} = 1^m$). For~(3b), arranging tokens in causal order $[\mathrm{Bob}\,(y_0\dots y_{m-1}) \mid \mathrm{Alice}\,(x, \mathrm{val}) \mid \mathrm{Query}]$ ensures every Alice gate token $m + u$ causally sees Bob's wire $u$ during Step~$1$ ($R$), where quadratic matching with $\gamma(m) = \lceil\sqrt{\ln(8m+8)}\rceil + 1$ retrieves $y_u$ within error $\le 1/4$ and writes a $0/1$ inconsistency flag; Step~$2$ ($F$) then applies temperature $\beta(m) = \lceil\ln(6m+6)\rceil$ so all-$0$ flags yield score $0 < 1/4$ while any nonzero flag yields score $\ge \frac{e^\beta}{e^\beta + 2m} > 3/4$.
+
+\begin{proof}[Proof of Theorem~\ref{thm:main3}]
+\textbf{Part~(3a).} Consider the set $S_{\mathrm{fool}} = \{(x, \bar{x}) : x \in \{0,1\}^m\}$ of cardinality $2^m$. For every $x$, $\DISJ_m(x, \bar{x}) = \mathrm{true}$; for any $x \neq x'$, there exists a coordinate $u$ where $x_u \neq x'_u$, so either $(x_u, \bar{x}'_u) = (1, 1)$ or $(x'_u, \bar{x}_u) = (1, 1)$, hence $\DISJ_m(x, \bar{x}') = \mathrm{false}$ or $\DISJ_m(x', \bar{x}) = \mathrm{false}$.
+
+For a $d$-bit \id{CommTree} $P$, structural induction on $d$ proves the rectangle property: if $\mathrm{transcript}(x, y) = \mathrm{transcript}(x', y')$, then $\mathrm{transcript}(x, y') = \mathrm{transcript}(x, y)$ and $\mathrm{eval}(x, y) = \mathrm{eval}(x, y') = \mathrm{eval}(x', y) = \mathrm{eval}(x', y')$. Therefore $\mathrm{transcript}$ must be injective on $S_{\mathrm{fool}}$ whenever $P$ computes $\DISJ_m$, giving $2^m = |S_{\mathrm{fool}}| \le |\{0,1\}^d| = 2^d$, so $d \ge m$.
+
+For a $c$-bridge protocol $P \in \id{SparseBridgeProto}(c, B_{\mathrm{msg}}, \sigma)$, structural induction on $\sigma$ shows that the total transcript length equals $((2c+1)r(\sigma) + f(\sigma))B_{\mathrm{msg}}$ (each $F$ step appends $B_{\mathrm{msg}}$ bits; each $R$ step appends $B_{\mathrm{msg}}$ query bits plus $c$ two-way bridge exchanges of $2B_{\mathrm{msg}}$ bits each) and satisfies the identical rectangle property on $(x, y) \mapsto \mathrm{transcript}(x, y)$. Injectivity on $S_{\mathrm{fool}}$ yields $2^m \le 2^{((2c+1)r(\sigma) + f(\sigma))B_{\mathrm{msg}}}$, hence $((2c+1)r(\sigma) + f(\sigma))B_{\mathrm{msg}} \ge m$. Setting $r(\sigma) = 0, c = 0$ immediately gives $f B_{\mathrm{msg}} \ge m$. Finally, because $\GV_m(x, y, 1^m) = \DISJ_m(x, y)$ identically, mapping Alice's input $x \mapsto (x, 1^m)$ turns any protocol for $\GV_m$ into an identical-schedule protocol for $\DISJ_m$, transferring the exact same lower bound.
+
+\textbf{Part~(3b).} Fix $m \ge 1$, $x, y, \mathrm{val} \in \{0,1\}^m$, and $\mathrm{causal} \in \{\mathrm{false}, \mathrm{true}\}$. Place $2m + 1$ tokens with scalar keys $k_j = 2j + 1$ for Bob ($0 \le j < m$), $k_{m+u} = 2u$ for Alice ($0 \le u < m$), and $k_{2m} = -1$ for the query, so every Bob key $2u+1$ is separated by distance $\ge 1$ from all other $2m$ token keys. Set $\gamma = \lceil\sqrt{\ln(8m+8)}\rceil + 1$ and $\beta = \lceil\ln(6m+6)\rceil$, so $e^{-\gamma^2} \le \frac{1}{8m+8}$ and $e^\beta \ge 6m + 6$.
+
+In Step~$1$ ($R$), Alice's token $m + u$ (which satisfies $u < m + u$, so Bob's token $u$ lies in $\mathrm{visibleSet}(\mathrm{causal}, m+u)$ under \emph{both} causal and bidirectional masks) queries target $2u + 1$ using the $4$-dimensional quadratic key $(1, \gamma k_j, \gamma^2 k_j^2, 0)$ and query $(-\gamma^2(2u+1)^2, 2\gamma(2u+1), -1, 0)$ over values $V_j = y_j \in \{0,1\}$ (zero on $j \ge m$). Because $y_j \in [0, 1]$ has diameter $M = 1$ and the unmatched keys satisfy $(k_j - (2u+1))^2 \ge 1$, the softmax peak-error bound gives
+\[
+  |\mathrm{att}_u - y_u| \le 2m \cdot 1 \cdot e^{-\gamma^2} \le \frac{2m}{8m + 8} < \frac{1}{4}.
+\]
+Thus $\mathbf{1}[\mathrm{att}_u \ge 1/2] = y_u$ exactly for every $u \in [m]$, so Alice's local MLP writes the exact gate inconsistency indicator $\mathrm{flag}_{m+u} = \mathbf{1}[\mathrm{val}_u \neq \neg(x_u \land y_u)] \in \{0, 1\}$ (with $\mathrm{flag}_j = 0$ on Bob and query tokens).
+
+In Step~$2$ ($F$), the frozen KV keys append fourth coordinate $\beta \cdot \mathrm{flag}_j$ with value $\mathrm{flag}_j$, and the query token $2m$ (which causally sees all $2m+1$ tokens) queries $(0, 0, 0, 1)$:
+\[
+  \id{gvScore} = \frac{\sum_{j=0}^{2m} e^{\beta \cdot \mathrm{flag}_j}\,\mathrm{flag}_j}{\sum_{j=0}^{2m} e^{\beta \cdot \mathrm{flag}_j}}.
+\]
+If $\GV_m(x, y, \mathrm{val}) = \mathrm{true}$, then every $\mathrm{flag}_j = 0$, so $\id{gvScore} = 0 < 1/4$, yielding margin $1/2 \ge 1/4$. If $\GV_m(x, y, \mathrm{val}) = \mathrm{false}$, then at least one token has $\mathrm{flag}_{j^*} = 1$ (say $s \ge 1$ tokens have flag $1$ and $2m + 1 - s \le 2m$ have flag $0$), so
+\[
+  \id{gvScore} = \frac{s e^\beta}{s e^\beta + (2m + 1 - s)} \ge \frac{e^\beta}{e^\beta + 2m} \ge \frac{6m + 6}{8m + 6} > \frac{3}{4},
+\]
+yielding margin $> 1/4$ in both causal and bidirectional modes.
+\end{proof}
+
+\section{Main Theorem 4: Explicit Zero-\texttt{encode} Constructions, Additive Merge, and Non-Vacuity}\label{sec:main4}
+
+\begin{theorem}[Main Theorem~4 --- \id{mainTheorem4Spec}]\label{thm:main4}
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+  \item[\textup{(4a)}] \textbf{Width-$9$ tiled-softmax on $\PC_{k,m}$ for arbitrary schedules.} For all $k, m \ge 1$, every instance $\mathrm{inst}$ of $\PC_{k,m}$, every schedule $\sigma$ with $k \le \Kcap(\sigma)$, and both $\mathrm{causal} \in \{\mathrm{false}, \mathrm{true}\}$, the explicit width-$9$ single-head construction \id{pcWidth9QueryOut} (with zero unconstrained \id{encode}) satisfies
+  \[
+    \bigl|\id{pcWidth9QueryOut}(k, m, \mathrm{inst}, \sigma, \mathrm{causal}) - (k m + \mathrm{inst}.\mathrm{answer})\bigr| \le \frac{1}{4}.
+  \]
+  \item[\textup{(4b)}] \textbf{Explicit \id{causal = true} \id{CausalFLT} and \id{DecoderCoT} on $T\text{-}\FC$.} For all $T \ge 1, m \ge 1$, positive widths $(n_j)$ with $n_j \ge 1$, and every instance $\mathrm{inst}$ of $T\text{-}\FC$:
+  \[
+    \bigl|\id{causalFLTOut}(\mathrm{inst}) - \mathrm{inst}.\mathrm{answer}\bigr| \le \frac{1}{4},
+  \]
+  and for all $L \ge 1, C \ge 0$ with $T + 1 \le (C + 1)L$,
+  \begin{align*}
+    \bigl|(\id{decoderCoTExec}(L, C, \mathrm{inst})).1 - \mathrm{inst}.\mathrm{answer}\bigr| &\le \frac{1}{4}, \\
+    (\id{decoderCoTExec}(L, C, \mathrm{inst})).2 &= \mathrm{true}.
+  \end{align*}
+  \item[\textup{(4c)}] \textbf{Exact order-independent additive partition merge.} For every disjoint pair of finite index sets $A, B \subseteq [N]$, both exact integer summaries \id{intTiledSummary} and real summaries \id{tiledSummary} satisfy $M_{A \sqcup B} = M_A + M_B$.
+\end{enumerate}
+\end{theorem}
+
+\paragraph{Proof idea.}
+Part~(4c) follows directly from disjoint-union additivity of finite sums. Parts~(4a) and~(4b) share a unified quadratic-matching error lemma (Lemma~\ref{lem:quad}): the quadratic query/key inner product shifts all weights by the common factor $e^{\gamma^2(y^2 - y_2)}$ (which cancels identically upon normalization) and attenuates every $1$-separated non-target key by $\le e^{-\gamma^2/2}$ even when the query carries perturbation $\le 1/4$. For~(4a), un-snapped real pointer doubling accumulates at most $1/(4\max(1, |\sigma|))$ per step across $|\sigma|$ steps; for~(4b), canonical mixed-radix packing $\id{fcEncodeW}$ stores $w$ at key $-1$ so both \id{CausalFLT} and $2$-head \id{DecoderCoT} (with Layer-$2$ \id{fcPrefill1Toks} and Head-$2$ $w$-recovery) remain within $1/4$ of the exact integer target at every hop and round cleanly via $\lfloor x + 1/2\rfloor$.
+
+\begin{lemma}[Quadratic-matching error with $y_2$ cancellation; \id{pcQuad\_tiledSummary\_error}]\label{lem:quad}
+Let $S \subseteq [N]$ contain $j^*$ with keys $k_j \in \R$ satisfying $|k_j - k_{j^*}| \ge 1$ for all $j \in S \setminus \{j^*\}$, let $V_j \in \R$ satisfy $|V_j - V_{j^*}| \le M$ ($M \ge 0$), and let $(y, y_2) \in \R^2$ satisfy $|y - k_{j^*}| \le 1/4$. With keys $K_j = (1, \gamma k_j, \gamma^2 k_j^2)$ and query $q = (-\gamma^2 y_2, 2\gamma y, -1)$,
+\[
+  \left|\mathrm{tiledSummary}(q, K, V, S).\mathrm{normalize} - V_{j^*}\right|
+  \le (|S| - 1)\,M\,e^{-\gamma^2 / 2}.
+\]
+\end{lemma}
+
+\begin{proof}
+Observe the algebraic identity $\langle q, K_j\rangle = \gamma^2(y^2 - y_2) - \gamma^2(y - k_j)^2$. Setting $C := \gamma^2(y^2 - y_2)$, the strictly positive factor $e^C$ pulls out of both numerator and denominator and cancels identically, leaving normalized weights proportional to $w_j = e^{-\gamma^2(y - k_j)^2} > 0$. By $|y - k_{j^*}| \le 1/4$ and the triangle inequality, every $j \in S \setminus \{j^*\}$ satisfies $|y - k_j| \ge |k_j - k_{j^*}| - |y - k_{j^*}| \ge 3/4$, hence $(y - k_{j^*})^2 \le 1/16$ while $(y - k_j)^2 \ge 9/16$, so
+\[
+  \frac{w_j}{w_{j^*}} = \exp\Bigl(-\gamma^2\bigl((y - k_j)^2 - (y - k_{j^*})^2\bigr)\Bigr) \le e^{-\gamma^2 / 2}.
+\]
+Bounding the deviation from $V_{j^*}$ by the triangle inequality gives
+\[
+  \left|\frac{\sum_{j \in S} w_j V_j}{\sum_{j \in S} w_j} - V_{j^*}\right|
+  \le \frac{\sum_{j \in S \setminus \{j^*\}} w_j |V_j - V_{j^*}|}{\sum_{j \in S} w_j}
+  \le \frac{(|S|-1)\,M\,e^{-\gamma^2/2} w_{j^*}}{w_{j^*}}
+  = (|S|-1)\,M\,e^{-\gamma^2/2}. \qedhere
+\]
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:main4}]
+\textbf{Part~(4c).} For disjoint $A, B \subseteq [N]$, finite-sum additivity over disjoint unions applies componentwise to numerator and denominator coordinates in \id{intTiledSummary} and \id{tiledSummary}, yielding $M_{A \sqcup B} = M_A + M_B$ identically.
+
+\textbf{Part~(4a).} Let $N = (k+1)m + 1$ and $\gamma = \lceil\sqrt{2\ln(4\max(1, |\sigma|)N^2)}\rceil + 1$, so $e^{-\gamma^2/2} \le \frac{1}{4\max(1, |\sigma|)N^2}$. Place sinks $(k, v)$ at indices $0, \dots, m-1$ with keys $km + v$, edges $f_\ell(u)$ in reverse layer order at indices $(k - \ell)m + u$ with keys $\ell m + u$, and the query at index $(k+1)m$ with key $-1$ and initial target $u_0$. Note that every forward transition from layer $\ell$ to layer $\ell' > \ell$ points strictly to a \emph{smaller} token index, so the target token always lies in $\mathrm{visibleSet}(\mathrm{causal}, i)$ under both causal and bidirectional masks. Initialize each token's value state to $(y_0, y_0^2) \in [0, N] \times [0, N^2]$. By induction on steps $t = 0, \dots, |\sigma|$ alongside $(c_t, q_t)$, maintain: (i) every value stays in $[0, N]$ (by convex combination of values in $[0, N]$), and (ii) each token's first coordinate deviates from its ideal pointer-doubling target key by at most $\frac{t}{4\max(1, |\sigma|)} \le \frac{1}{4}$. On step $t+1$, Lemma~\ref{lem:quad} with $M = N$ and $|S| - 1 < N$ adds attention error at most $N^2 e^{-\gamma^2/2} \le \frac{1}{4\max(1, |\sigma|)}$, while the target token's own state has error $\le \frac{t}{4\max(1, |\sigma|)}$; by the triangle inequality, the total error at step $t+1$ is $\le \frac{t+1}{4\max(1, |\sigma|)}$. After $|\sigma|$ steps, $q_{|\sigma|} = \Kcap(\sigma) \ge k$, so the query's ideal target is $km + \mathrm{inst}.\mathrm{answer}$ with error $\le \frac{|\sigma|}{4\max(1, |\sigma|)} \le \frac{1}{4}$.
+
+\textbf{Part~(4b).} Arrange the prompt token list \id{fcPromptToks} of length $N_{\mathrm{tok}} = \sum_{\ell=0}^{T-1} N_\ell + 2$ in reverse-causal order $[z_{T-1} \mid \dots \mid z_0 \mid z_{\mathrm{init}} \mid w]$ with distinct integer keys $\mathrm{base}(\ell) + \mathrm{idx}$ for table entries, $\mathrm{base}(T)$ for $z_0$, and $-1$ for $w$ carrying value $\id{fcEncodeW}(\mathrm{inst})$. By induction on $r < T - 1$, canonical mixed-radix division and modulus satisfy $\id{fcDecodeW}(\id{fcEncodeW}(\mathrm{inst}), r) = w_r$ exactly, and $\id{fcEncodeW}(\mathrm{inst}) < \prod_{j < T-1} n_j \le N_{T-1} \le \mathrm{base}(T)$. Setting $\gamma = \lceil\sqrt{2\ln(4(N_{\mathrm{tok}}+2)^2)}\rceil + 1$ gives $(N_{\mathrm{tok}} - 1)\cdot \mathrm{base}(T) \cdot e^{-\gamma^2/2} \le 1/4$ (in fact $N_{\mathrm{tok}} \ge \mathrm{base}(T)$), so by Lemma~\ref{lem:quad} every causal lookup on exact integer keys returns the stored integer value within error $\le 1/4$, and $\lfloor x + 1/2\rfloor$ recovers that integer \emph{exactly}.
+
+For \id{causalFLTOut}, step~$0$ looks up key $\mathrm{base}(T)$ at $w_{\mathrm{pos}}$ to recover $z_0$ within $1/4$, and each subsequent hop $h = 0, \dots, T-1$ rounds the previous value, computes the exact mixed-radix key $\mathrm{base}(h) + w_{h-1} N_{h-1} + y_{h-1}$ using $\id{fcDecodeW}$, and looks up $y_h$ within $1/4$; induction yields $|\id{causalFLTOut} - y_{T-1}| \le 1/4$.
+For \id{decoderCoTExec}$(L, C)$ with $L \ge 1$ and $T + 1 \le (C+1)L$: if $L = 1$, prefill reads $z_0$ and each of the $C$ decode passes emits $y_{\mathrm{tok}} < N_{T-1}$ (checked in the Boolean flag), performs Head-$1$ table lookup at $\mathrm{base}(h) + y_{\mathrm{tok}}$ and Head-$2$ $w$-recovery at key $-1$, advancing $1$ hop per pass; if $L \ge 2$, prefill Layer~$1$ at token $z_0$ ($w_{\mathrm{pos}} - 1$) looks up $z_f^{(0)}(z_0)$ causally over $0 \dots w_{\mathrm{pos}} - 1$ and writes the rounded value into \id{fcPrefill1Toks}, Layer~$2$ at $w_{\mathrm{pos}}$ causally retrieves $y_0$ at key $\mathrm{base}(T)$, Layers~$3 \dots L$ advance $L - 2$ hops, and each of the $C$ decode passes advances $L$ hops using Head-$1$ table lookup and Head-$2$ $w$-recovery. Since $(L - 1) + CL = (C+1)L - 1 \ge T$, the final hop reaches $y_{T-1}$ within error $\le 1/4$ with vocabulary flag \id{true}.
+\end{proof}
+
+\begin{proposition}[Non-Vacuity certifications $\mathrm{NV1}$--$\mathrm{NV5}$ --- \id{nonVacuitySpec}]\label{prop:nv}
+The following five concrete non-trivial witnesses are verified directly inside the Lean~4 kernel:
+\textup{(NV1)} $\Kcap(RRF) = 7 > \Kcap(RFR) = 5 > \Kcap(FRR) = 4$ paired with a concrete $\PC_{7,2}$ instance (\id{nv1FlipInst}) having $\mathrm{answer} = 1 \neq 0 = u_0$ and width-$9$ reverse-causal readout within $1/4$ of $15$;
+\textup{(NV2)} $\Kcap(R^1 F^3) = 7 > 6 = \Kcot(2, 1)$;
+\textup{(NV3)} unique Pareto optimum $r^* = 2$ at $(k=10, \lambda=2)$ ($\Obj = 6 < 7$) and SLA $\rmin(15, 6) = 2$;
+\textup{(NV4)} $m = 4$ \id{causal = true} true witness ($\id{gvScore} < 1/4$) and false witness ($\id{gvScore} > 3/4$) alongside $|(\{0,1\}^4)| = 16$;
+\textup{(NV5)} concrete non-constant \id{funcCompShiftInst} witnesses at $T = 1, 2, 3$ ($\mathrm{answer} = 1, 2, 7 \neq 0$, $\id{fcEncodeW} = 2 \neq 0$) solved within $1/4$ by \id{causalFLTOut} and (at $T = 3$) by \id{decoderCoTExec}$(2, 1)$ with vocabulary flag \id{true}.
+\end{proposition}
+
+\section{Formal Verification, Exact Suite, Scope Boundaries, and Open Problems}\label{sec:verification}
+
+\paragraph{Lean~4.36.0 \texttt{module}-header verification architecture.}
+All theorems in Sections~\ref{sec:main1}--\ref{sec:main4} are verified in Lean~4.36.0 against pinned Mathlib4 \texttt{v4.36.0} (revision \texttt{fc4f59e577feb1a4...}, full SHA in \texttt{lake-manifest.json}) across $11$ strictly acyclic \texttt{module}-header declaration modules ($10,118$ lines, $531,788$ bytes; max $1,860$ lines/module) plus a $24$-line zero-declaration thin root barrel \id{RefreshCoT.lean} ($10,142$ total lines; $351$ source / $383$ non-internal kernel theorems; $1,996$ total kernel declarations), with zero \texttt{sorry}, zero custom axioms, zero \texttt{native\_decide}, and zero \texttt{maxHeartbeats} overrides. Every model definition and top-level \texttt{: Prop} specification is isolated in the single proof-free Mathlib-only module \id{RefreshCoT/\allowbreak Statement.lean} ($923$ lines, $52,773$ bytes, $6$ explicit \texttt{public import Mathlib.*} lines, $0$ user theorems), mapped one-to-one in \id{REVIEW\_GUIDE.md}. The fail-closed audit \id{scripts/\allowbreak check\_axioms.lean} enforces:
+\emph{Tier~0} independent \texttt{.olean} isolation of \id{RefreshCoT.Statement} (\texttt{trustLevel := 0}, \texttt{loadExts := false}: $8$ direct Init/Std/Mathlib imports, $0$ own-package transitive imports, $0$ user theorems);
+\emph{Tier~1a/1b} computability across $92$ exported definitions ($60$ strictly free of \id{Classical.choice} inside \texttt{[propext, Quot.sound]}, $32$ real/\id{Finset}/spec definitions inside standard three axioms);
+\emph{Tier~2} axiom safety across $74$ principal theorems spanning all $10$ proof modules strictly inside \texttt{[propext, Classical.choice, Quot.sound]};
+and \emph{Tier~3} comment/string-stripped source guard rejecting \texttt{unsafe}, \texttt{implemented\_by}, \texttt{extern}, and \texttt{csimp} across all $12$ exported files. Continuous integration (\texttt{.github/\allowbreak workflows/\allowbreak verify.yml}) runs strictly serial \texttt{lake build}, Lean~4.36 \texttt{module}-header and pure-stdlib \texttt{formalization.yaml} v0.4 cross-checks, \id{scripts/\allowbreak check\_axioms.lean}, \id{scripts/\allowbreak specification\_checks.lean}, required sequential independent kernel replay (\texttt{lake env leanchecker -v}) across all $11$ declaration modules, and \texttt{pytest}.
+
+\paragraph{Exact Python verification suite and exploratory solver disclosure.}
+The companion verifier \id{verify/verify\_refresh\_cot.py} (\id{verify/test\_verify.py}, $7$ tests, $\sim 1$\,s) uses 100\% Python~3.10+ standard library only (zero external runtime dependencies): exact \texttt{fractions.Fraction} and arbitrary-precision integers (\texttt{max\_abs\_error = "0"}) for all discrete identities, towers, schedules, Pareto/SLA laws, fooling sets, and integer additive merges, paired with standard-library \texttt{math.exp}/\texttt{math.log} float spot-checks for the real tiled-softmax constructions (all real bounds are proved symbolically in Lean~4 over $\R$), exhaustively checking $756$ \HybAR\ towers, $72$ single-exponential $r = 0$ towers, $2,046$ schedules, $4,097$ adjacent swaps, $132$ \CoT\ dominance pairs, $1,280$ Pareto and $2,008$ SLA instances, $43,435$ fooling-set pairs ($m \le 8$), $3,228$ causal/bidirectional \id{gvScore} evaluations, $318$ width-$9$ $\PC_{k,m}$ runs, $20$ \id{CausalFLT}/\id{DecoderCoT} runs, all five $\mathrm{NV1}$--$\mathrm{NV5}$ witnesses, and exact SHA-256 checksums of all $11$ Lean modules. During preliminary hypothesis discovery (not shipped as proof evidence), exact rational and symbolic scripts were used solely as heuristic candidate-parameter search; all mathematical proofs rest strictly on the Lean~4 kernel and exact standard-library verification.
+
+\paragraph{AI-assistance and methodology disclosure.}
+In the spirit of full scientific transparency, proof exploration, exact Python verification coding, Lean~4 formalization, and manuscript drafting were predominantly AI-assisted using Google Antigravity under the author's direction. The human author directed problem selection, model minimalism and canonical-anchor fidelity, soundness constraints, line-by-line auditing of \id{RefreshCoT/Statement.lean} against Anchors~A1--A3, prior-art attribution, and explicit preservation of Lean-vs-prose and open-problem boundaries.
+
+\paragraph{Scope boundaries and strongest-attack transparency.}
+Three scope boundaries are preserved explicitly:
+\emph{(i) $r \ge 1$ vs.\ $r = 0$ bandwidth scaling:} For $r \ge 1$ causal models, Theorem~\ref{thm:main1}(b) remains doubly-exponential ($n^{2^{-O(T)}}$) on query-gated $T\text{-}\FC$ (extending Anchor~A2 Theorem~1.1), whereas for $r = 0$, Theorem~\ref{thm:main1}(c) eliminates the doubly-exponential tower on equal-domain un-gated $\PC_{f,m}$ via an axiom-free single-exponential proof ($B = \Omega(m^{\Omega(1/f)}/2^f)$ rather than Nisan--Wigderson's information-theoretic linear $\Omega(m/f^2)$).
+\emph{(ii) Known-Vertex Pointer-Closure vs.\ $\mathsf{TC}^0$:} For arbitrary $r \ge 2$ schedules, Theorem~\ref{thm:main2}(b)'s sharp \textup{IFF} holds under content-addressed Known-Vertex Pointer-Closure (avoiding the $\mathsf{TC}^0$ circuit lower bound barrier for unrestricted bidirectional encoders, Anchor~A2 Appendix~B).
+\emph{(iii) Finite-precision lower bounds vs.\ real tiled-softmax upper bounds:} Theorems~\ref{thm:main1} and~\ref{thm:main3} prove lower bounds for bit-budget communication models while Theorem~\ref{thm:main4} proves real tiled-softmax upper bounds with uniform $1/4$ margin; the $O(\log n)$-bit fixed-point quantization bridge and partition-summary validity of \id{SparseBridgeProto} are supported in the kernel by the exact additive merge $M_{A \sqcup B} = M_A + M_B$ (\id{intTiledSummary}/\id{tiledSummary}) and the uniform $1/4$ rounding margin.
+
+\paragraph{Open problems preserved.}
+Four natural problems remain open:
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item Tightening the $r \ge 1$ causal lower bound on $T\text{-}\FC$ from doubly-exponential $n^{2^{-O(T)}}$ to single-exponential or $n^{\Omega(1/T)}$, and sharpening axiom-free deterministic $r = 0$ ID toward linear $\Omega(m/f^2)$.
+  \item Proving unconditional multi-layer bidirectional ($r \ge 2$) lower bounds on un-gated $\PC_{k,m}$ without Known-Vertex Pointer-Closure (currently blocked by the $\mathsf{TC}^0$ barrier).
+  \item Extending Indistinguishable Decomposition to bounded-error public-coin randomized multi-layer causal protocols.
+  \item Characterizing continuous/soft KV-cache compression (token merging, low-rank quantization) and gradient-descent learnability (SGD trainability) of hybrid refresh schedules $R^{L-1}F^{CL+1}$.
+\end{enumerate}
+
+\begin{thebibliography}{99}
+
+\bibitem{amiri2025}
+A.~Amiri, X.~Huang, M.~Rofin, and M.~Hahn.
+\newblock Lower bounds for chain-of-thought reasoning in hard-attention transformers.
+\newblock In \emph{Proc.\ ICML}, 2025. \texttt{arXiv:2502.02393v3}.
+
+\bibitem{chen2024}
+L.~Chen, B.~Peng, and H.~Wu.
+\newblock Theoretical limitations of multi-layer Transformer.
+\newblock Preprint, Dec.\ 2024. \texttt{arXiv:2412.02975v1}.
+
+\bibitem{chen2026}
+Y.~Chen, S.~Zhang, N.~Wang, F.~Kang, and R.~Jia.
+\newblock Hybrid latent attention for looped language models.
+\newblock Preprint, Oct.\ 2026. \texttt{arXiv:2610.07940}.
+
+\bibitem{dao2022}
+T.~Dao, D.~Y.~Fu, S.~Ermon, A.~Rudra, and C.~R\'e.
+\newblock FlashAttention: Fast and memory-efficient exact attention with IO-awareness.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2022.
+
+\bibitem{dehghani2019}
+M.~Dehghani, S.~Gouws, O.~Vinyals, J.~Uszkoreit, and \L.~Kaiser.
+\newblock Universal Transformers.
+\newblock In \emph{Proc.\ ICLR}, 2019.
+
+\bibitem{demoura2021}
+L.~de~Moura and S.~Ullrich.
+\newblock The Lean~4 theorem prover and programming language.
+\newblock In \emph{Automated Deduction -- CADE~28}, LNCS 12699, pp.~625--635, 2021.
+
+\bibitem{duris1987}
+P.~\v{D}uri\v{s}, Z.~Galil, and G.~Schnitger.
+\newblock Lower bounds on communication complexity.
+\newblock \emph{Information and Computation}, 73(1):1--22, 1987.
+
+\bibitem{fan2025}
+Y.~Fan, Y.~Du, K.~Ramchandran, and K.~Lee.
+\newblock Looped transformers for length generalization.
+\newblock In \emph{Proc.\ ICLR}, 2025.
+
+\bibitem{feng2023}
+G.~Feng, B.~Zhang, Y.~Gu, H.~Ye, D.~He, and L.~Wang.
+\newblock Towards revealing the mystery behind chain of thought: A theoretical perspective.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+
+\bibitem{giannou2023}
+A.~Giannou, S.~Rajput, J.-y.~Sohn, K.~Lee, J.~D.~Lee, and D.~Papailiopoulos.
+\newblock Looped transformers as programmable computers.
+\newblock In \emph{Proc.\ ICML}, 2023.
+
+\bibitem{hahn2020}
+M.~Hahn.
+\newblock Theoretical limitations of self-attention in neural sequence models.
+\newblock \emph{Transactions of the Association for Computational Linguistics}, 8:156--171, 2020.
+
+\bibitem{haris2025}
+T.~Haris and K.~Onak.
+\newblock Compression barriers for autoregressive transformers.
+\newblock In \emph{Proc.\ COLT}, 2025. \texttt{arXiv:2502.15955v1}.
+
+\bibitem{kalyanasundaram1992}
+B.~Kalyanasundaram and G.~Schnitger.
+\newblock The probabilistic communication complexity of set intersection.
+\newblock \emph{SIAM Journal on Discrete Mathematics}, 5(4):545--557, 1992.
+
+\bibitem{kushilevitz1997}
+E.~Kushilevitz and N.~Nisan.
+\newblock \emph{Communication Complexity}.
+\newblock Cambridge University Press, 1997.
+
+\bibitem{le2026}
+T.~Le, A.~Pavan, and N.~V.~Vinodchandran.
+\newblock A tight hierarchy for chain of thought.
+\newblock Preprint, Nov.\ 2026. \texttt{arXiv:2611.09759v1}.
+
+\bibitem{lee2026oversight}
+Y.-J.~Lee.
+\newblock Fault-tolerant scalable oversight: Exact minimax thresholds, sycophancy phase transitions, and complexity boundaries in prover--verifier and debate games.
+\newblock Zenodo Preprint, Dec.\ 2026. \texttt{doi:10.5281/zenodo.25069274}.
+
+\bibitem{li2024}
+Z.~Li, H.~Liu, D.~Zhou, and T.~Ma.
+\newblock Chain of thought empowers transformers to solve inherently serial problems.
+\newblock In \emph{Proc.\ ICLR}, 2024.
+
+\bibitem{liu2023}
+B.~Liu, J.~T.~Ash, S.~Goel, A.~Krishnamurthy, and C.~Zhang.
+\newblock Transformers learn shortcuts to automata.
+\newblock In \emph{Proc.\ ICLR}, 2023.
+
+\bibitem{mathlib2020}
+The mathlib Community.
+\newblock The Lean mathematical library.
+\newblock In \emph{Proc.\ 9th ACM SIGPLAN International Conference on Certified Programs and Proofs (CPP~2020)}, pp.~367--381, 2020.
+
+\bibitem{merrill2023}
+W.~Merrill and A.~Sabharwal.
+\newblock The parallelism tradeoff: Limitations of log-precision transformers.
+\newblock \emph{Transactions of the Association for Computational Linguistics}, 11:531--545, 2023.
+
+\bibitem{merrill2024}
+W.~Merrill and A.~Sabharwal.
+\newblock The expressive power of transformers with chain of thought.
+\newblock In \emph{Proc.\ ICLR}, 2024.
+
+\bibitem{nisan1993}
+N.~Nisan and A.~Wigderson.
+\newblock Rounds in communication complexity revisited.
+\newblock \emph{SIAM Journal on Computing}, 22(1):211--219, 1993.
+
+\bibitem{peng2024}
+B.~Peng, S.~Narayanan, and C.~Papadimitriou.
+\newblock On limitations of the transformer architecture.
+\newblock In \emph{Proc.\ COLM}, 2024. \texttt{arXiv:2402.08164}.
+
+\bibitem{perez2021}
+J.~P\'erez, P.~Barcel\'o, and J.~Marinkovic.
+\newblock Attention is Turing-complete.
+\newblock \emph{Journal of Machine Learning Research}, 22(75):1--35, 2021.
+
+\bibitem{rao2020}
+A.~Rao and A.~Yehudayoff.
+\newblock \emph{Communication Complexity and Applications}.
+\newblock Cambridge University Press, 2020.
+
+\bibitem{razborov1992}
+A.~A.~Razborov.
+\newblock On the distributional complexity of disjointness.
+\newblock \emph{Theoretical Computer Science}, 106(2):385--390, 1992.
+
+\bibitem{sanford2023}
+C.~Sanford, D.~Hsu, and M.~Telgarsky.
+\newblock Representational strengths and limitations of transformers.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2023.
+
+\bibitem{sanford2024}
+C.~Sanford, D.~Hsu, and M.~Telgarsky.
+\newblock Transformers, parallel computation, and logarithmic depth.
+\newblock In \emph{Proc.\ ICML} (Spotlight), 2024. \texttt{arXiv:2402.09268v1}.
+
+\bibitem{vaswani2017}
+A.~Vaswani, N.~Shazeer, N.~Parmar, J.~Uszkoreit, L.~Jones, A.~N.~Gomez, \L.~Kaiser, and I.~Polosukhin.
+\newblock Attention is all you need.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2017.
+
+\bibitem{wei2022}
+J.~Wei, X.~Wang, D.~Schuurmans, M.~Bosma, B.~Ichter, F.~Xia, E.~Chi, Q.~Le, and D.~Zhou.
+\newblock Chain-of-thought prompting elicits reasoning in large language models.
+\newblock In \emph{Advances in Neural Information Processing Systems (NeurIPS)}, 2022.
+
+\bibitem{wyllie1979}
+J.~C.~Wyllie.
+\newblock \emph{The Complexity of Parallel Computations}.
+\newblock PhD thesis, Cornell University, 1979.
+
+\bibitem{xie2026}
+Q.~Xie, F.~Niu, J.~He, H.~Qiu, Q.~Zheng, X.~Wu, B.~Chong, and T.~He.
+\newblock Expressivity gains and frozen-KV bottlenecks in looped transformers.
+\newblock Preprint, Dec.\ 2026. \texttt{arXiv:2612.12433v1}.
+
+\bibitem{yao1979}
+A.~C.-C.~Yao.
+\newblock Some complexity questions related to distributive computing.
+\newblock In \emph{Proc.\ 11th Annual ACM Symposium on Theory of Computing (STOC)}, pp.~209--213, 1979.
+
+\bibitem{zhang2026}
+H.~Zhang.
+\newblock Chain-of-thought and compressed looped transformers: A memory-budget separation.
+\newblock Preprint, May 2026. \texttt{arXiv:2605.30757v1}.
+
+\bibitem{zhou2026}
+K.~Zhou and P.~Lu.
+\newblock Internalizing chain-of-thought into looped transformers.
+\newblock Preprint, rev.\ Dec.\ 2026. \texttt{arXiv:2610.25998v2}.
+
+\end{thebibliography}
+
+\end{document}

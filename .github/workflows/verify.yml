@@ -1,0 +1,390 @@
+name: Verify Lean 4 Kernel & Exact Python Suite
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan and pinned Lean toolchain
+        shell: bash
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Lean & Mathlib toolchain versions
+        shell: bash
+        run: |
+          lean --version
+          lake --version
+
+      - name: Fetch prebuilt Mathlib4 olean cache
+        shell: bash
+        run: lake exe cache get
+
+      - name: Build all 11 RefreshCoT modules strictly serially
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mod in \
+            RefreshCoT.Statement \
+            RefreshCoT.ScheduleCalculus \
+            RefreshCoT.PointerClosure \
+            RefreshCoT.ParetoFrontier \
+            RefreshCoT.FoolingVerify \
+            RefreshCoT.IndistDecompCore \
+            RefreshCoT.FrozenPCBound \
+            RefreshCoT.HybARReductions \
+            RefreshCoT.CausalCoTBound \
+            RefreshCoT.ExplicitConstructions \
+            RefreshCoT.Master; do
+            echo "=== serial lake build: $mod ==="
+            time lake build "$mod"
+          done
+          lake build
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fail-closed Lean 4.36 module header, line/byte cap, and compiler-override source guard
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+
+          def is_id(ch: str) -> bool:
+              return ch.isalnum() or ch in "_'"
+
+          def strip_lean(src: str) -> str:
+              out, i, n = [], 0, len(src)
+              depth, in_line = 0, False
+              while i < n:
+                  c, nxt = src[i], (src[i + 1] if i + 1 < n else "")
+                  if in_line:
+                      if c == "\n":
+                          in_line = False
+                          out.append("\n")
+                      else:
+                          out.append(" ")
+                      i += 1
+                  elif depth > 0:
+                      if c == "/" and nxt == "-":
+                          depth += 1
+                          out.append("  ")
+                          i += 2
+                      elif c == "-" and nxt == "/":
+                          depth -= 1
+                          out.append("  ")
+                          i += 2
+                      else:
+                          out.append("\n" if c == "\n" else " ")
+                          i += 1
+                  elif c == "-" and nxt == "-":
+                      in_line = True
+                      out.append("  ")
+                      i += 2
+                  elif c == "/" and nxt == "-":
+                      depth = 1
+                      out.append("  ")
+                      i += 2
+                  elif c == "«":
+                      j = i + 1
+                      while j < n and src[j] != "»":
+                          j += 1
+                      if j >= n:
+                          raise ValueError("Unclosed guillemet identifier")
+                      out.append(src[i : j + 1])
+                      i = j + 1
+                  elif c == "r" and (i == 0 or not is_id(src[i - 1])):
+                      j = i + 1
+                      while j < n and src[j] == "#":
+                          j += 1
+                      if j < n and src[j] == '"':
+                          hashes = j - (i + 1)
+                          closing = '"' + ("#" * hashes)
+                          end = src.find(closing, j + 1)
+                          if end < 0:
+                              raise ValueError("Unclosed raw string literal")
+                          seg = src[i : end + len(closing)]
+                          out.append("".join("\n" if ch == "\n" else " " for ch in seg))
+                          i = end + len(closing)
+                      else:
+                          out.append(c)
+                          i += 1
+                  elif c == '"':
+                      out.append(" ")
+                      i += 1
+                      closed = False
+                      while i < n:
+                          ch = src[i]
+                          if ch == "\\" and i + 1 < n:
+                              out.append("  ")
+                              i += 2
+                          elif ch == '"':
+                              out.append(" ")
+                              i += 1
+                              closed = True
+                              break
+                          else:
+                              out.append("\n" if ch == "\n" else " ")
+                              i += 1
+                      if not closed:
+                          raise ValueError("Unclosed string literal")
+                  elif c == "'" and (i == 0 or not is_id(src[i - 1])):
+                      if i + 3 < n and src[i + 1] == "\\" and src[i + 3] == "'":
+                          out.append("    ")
+                          i += 4
+                      elif i + 2 < n and src[i + 1] != "'" and src[i + 2] == "'":
+                          out.append("   ")
+                          i += 3
+                      else:
+                          out.append(c)
+                          i += 1
+                  else:
+                      out.append(c)
+                      i += 1
+              if depth > 0:
+                  raise ValueError("Unclosed block comment")
+              return "".join(out)
+
+          def extract_attr_blocks(s: str) -> list[str]:
+              blocks, n = [], len(s)
+              for m in re.finditer(r"@\[|\battribute\s*\[", s):
+                  j, d, buf = m.end(), 1, []
+                  while j < n and d > 0:
+                      ch = s[j]
+                      if ch == "[":
+                          d += 1
+                      elif ch == "]":
+                          d -= 1
+                      if d > 0:
+                          buf.append(ch)
+                      j += 1
+                  if d != 0:
+                      raise ValueError("Unclosed attribute bracket")
+                  blocks.append("".join(buf))
+              return blocks
+
+          def check_module_header(raw: str, rel: str) -> list[str]:
+              errs = []
+              s = raw[1:] if raw.startswith("\ufeff") else raw
+              i, n = 0, len(s)
+              while i < n:
+                  if s[i].isspace():
+                      i += 1
+                      continue
+                  if s.startswith("--", i):
+                      nl = s.find("\n", i + 2)
+                      i = n if nl < 0 else nl + 1
+                      continue
+                  if s.startswith("/-", i):
+                      if s.startswith("/-!", i) or s.startswith("/--", i):
+                          return [f"{rel}: doc comment precedes Lean 4.36 'module' header"]
+                      depth, j = 1, i + 2
+                      while j < n and depth > 0:
+                          if s.startswith("/-", j):
+                              depth += 1
+                              j += 2
+                          elif s.startswith("-/", j):
+                              depth -= 1
+                              j += 2
+                          else:
+                              j += 1
+                      if depth != 0:
+                          return [f"{rel}: unclosed block comment before 'module' header"]
+                      i = j
+                      continue
+                  break
+              if not re.match(r"module(?![A-Za-z0-9_'])", s[i:]):
+                  errs.append(f"{rel}: missing Lean 4.36 'module' header at top of file")
+              return errs
+
+          skip = {".git", ".lake", "__pycache__", ".pytest_cache", ".venv"}
+          all_lean = sorted(
+              fp for fp in pathlib.Path(".").rglob("*.lean")
+              if not any(part in skip for part in fp.parts)
+          )
+          exported_files = [pathlib.Path("RefreshCoT.lean")] + sorted(
+              pathlib.Path("RefreshCoT").glob("*.lean")
+          )
+          assert len(exported_files) == 12, f"Expected 12 exported .lean files, found {len(exported_files)}"
+
+          hits = []
+          for fp in all_lean:
+              if fp.is_symlink():
+                  hits.append(f"{fp}: symlink forbidden")
+                  continue
+              raw_bytes = fp.read_bytes()
+              raw = raw_bytes.decode("utf-8")
+              body = raw[:-2] if raw.endswith("\r\n") else (raw[:-1] if raw.endswith("\n") else raw)
+              n_lines = 0 if not raw else len(re.split(r"\r\n|\n", body))
+              is_stmt = fp.name.endswith("Statement.lean") or fp.name == "Challenge.lean"
+              max_lines = 1000 if is_stmt else 10000
+              if n_lines > max_lines:
+                  hits.append(f"{fp}: {n_lines} lines > {max_lines}")
+              if is_stmt and len(raw_bytes) > 102400:
+                  hits.append(f"{fp}: {len(raw_bytes)} bytes > 102400")
+              if fp.as_posix().lower() != "lakefile.lean":
+                  hits.extend(check_module_header(raw, fp.as_posix()))
+
+          bad_tok_re = re.compile(
+              r"\b(?:unsafe|implemented_by|csimp|sorry|admit|axiom|native_decide)\b"
+          )
+          bad_attr_re = re.compile(r"\b(?:implemented_by|extern|csimp)\b")
+          for fp in exported_files:
+              cleaned = strip_lean(fp.read_text(encoding="utf-8"))
+              for m in bad_tok_re.finditer(cleaned):
+                  hits.append(f"{fp}: {m.group(0)!r}")
+              for blk in extract_attr_blocks(cleaned):
+                  for m in bad_attr_re.finditer(blk):
+                      hits.append(f"{fp}: attr {m.group(0)!r}")
+          if hits:
+              print("SOURCE_AND_MODULE_GUARD_FAIL:", hits, file=sys.stderr)
+              sys.exit(1)
+          print(f"SOURCE_AND_MODULE_GUARD_PASS: {len(all_lean)} .lean files carry valid Lean 4.36 'module' headers and {len(exported_files)} exported library files are clean.")
+          PY
+
+      - name: Fail-closed formalization.yaml v0.4, related_formalizations, & check_axioms cross-check
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, re, sys
+
+          yml = pathlib.Path("formalization.yaml").read_text(encoding="utf-8").replace("\r\n", "\n")
+          chk = pathlib.Path("scripts/check_axioms.lean").read_text(encoding="utf-8")
+          std_ax = {"propext", "Classical.choice", "Quot.sound"}
+          valid_rels = {"builds-on", "adapts", "independent", "supersedes", "other"}
+          placeholder_re = re.compile(r"tbd|pending|todo|xxx|placeholder", re.I)
+          errs = []
+
+          if not re.search(r'(?m)^version:\s*"v0\.4"\s*(?:#.*)?$', yml):
+              errs.append('version != "v0.4"')
+          decls = re.findall(r'(?m)^\s*-\s*declaration:\s*"([^"]+)"\s*(?:#.*)?$', yml)
+          align_syms = [
+              s.strip()
+              for row in re.findall(r'(?m)^\s*lean:\s*"([^"]+)"\s*(?:#.*)?$', yml)
+              for s in row.split("/")
+              if s.strip()
+          ]
+          if not decls or not align_syms:
+              errs.append("missing main_results declarations or alignment lean symbols")
+
+          sc = re.findall(r"(?m)^\s*sorry_count:\s*(\S+)", yml)
+          sd = re.findall(r"(?m)^\s*sorry_in_definitions:\s*(\S+)", yml)
+          if len(sc) < 1 + len(decls) or any(v != "0" for v in sc):
+              errs.append(f"non-zero/missing sorry_count: {sc}")
+          if sd != ["0"]:
+              errs.append(f"non-zero/missing sorry_in_definitions: {sd}")
+
+          src_m = re.search(r"(?ms)^sources:[ \t]*(?:#[^\n]*)?\n(.*?)(?=^[^\s#]|\Z)", yml)
+          src_items = re.split(r"(?m)^  - ", src_m.group(1))[1:] if src_m else []
+          src0 = src_items[0] if src_items else ""
+          sid_m = re.search(r'(?m)^\s+id:\s*"([^"]+)"\s*(?:#.*)?$', src0)
+          if not sid_m or placeholder_re.search(sid_m.group(1)) or not re.match(r"^(?:doi:10\.|arXiv:|https://)", sid_m.group(1)):
+              errs.append(f"missing or placeholder sources[0].id: {sid_m.group(1) if sid_m else None!r}")
+
+          rf_hdr = re.search(r"(?m)^related_formalizations:[ \t]*(.*)$", yml)
+          rf_count = 0
+          if rf_hdr is not None:
+              inline = re.split(r"(?:^|\s)#", rf_hdr.group(1), maxsplit=1)[0].strip()
+              if inline == "[]":
+                  rf_count = 0
+              elif inline:
+                  errs.append(f"related_formalizations invalid inline value: {inline!r}")
+              else:
+                  after = yml[rf_hdr.end():]
+                  blk_m = re.match(r"\n(.*?)(?=^[^\s#]|\Z)", after, flags=re.M | re.S)
+                  blk = blk_m.group(1) if blk_m else ""
+                  non_cmt = [ln for ln in blk.splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
+                  if not non_cmt or not non_cmt[0].startswith("  - "):
+                      errs.append("related_formalizations must use 2-space indented '  - ' items")
+                  else:
+                      items = re.split(r"(?m)^  - ", blk)[1:]
+                      rf_count = len(items)
+                      for idx, item in enumerate(items):
+                          idm = re.search(r'(?m)^\s*id:\s*"([^"]+)"\s*(?:#.*)?$', item)
+                          rlm = re.search(r'(?m)^\s*relationship:\s*"([^"]+)"\s*(?:#.*)?$', item)
+                          if not idm or not idm.group(1).strip() or placeholder_re.search(idm.group(1)):
+                              errs.append(f"related_formalizations[{idx}].id invalid")
+                          if not rlm or rlm.group(1).strip() not in valid_rels:
+                              errs.append(f"related_formalizations[{idx}].relationship invalid")
+
+          for key in ("statement_file", "master_file"):
+              m = re.search(rf'(?m)^\s*{key}:\s*"([^"]+)"\s*(?:#.*)?$', yml)
+              if not m or not pathlib.Path(m.group(1)).is_file():
+                  errs.append(f"missing alignment.{key} on disk: {m.group(1) if m else None!r}")
+          files = re.findall(r'(?m)^\s*(?:file|module):\s*"([^"]+)"\s*(?:#.*)?$', yml)
+          if len(files) < len(decls):
+              errs.append(f"insufficient file/module entries ({len(files)} < {len(decls)})")
+          for f in files:
+              if not pathlib.Path(f).is_file():
+                  errs.append(f"missing file on disk: {f!r}")
+
+          ax_blocks = re.findall(r"(?m)^\s*axioms:\s*\[([^\]]*)\]", yml)
+          if len(ax_blocks) < 1 + len(decls):
+              errs.append(f"missing/multiline axioms lists ({len(ax_blocks)} < {1 + len(decls)})")
+          for ax_raw in ax_blocks:
+              axs = {a.strip().strip('"').strip("'") for a in ax_raw.split(",") if a.strip()}
+              if not axs or not axs.issubset(std_ax):
+                  errs.append(f"empty or non-standard axioms in formalization.yaml: {sorted(axs)}")
+
+          for sym in sorted(set(decls + align_syms)):
+              if not re.search(rf"`{re.escape(sym)}(?![A-Za-z0-9_'.])", chk):
+                  errs.append(f"symbol not audited in scripts/check_axioms.lean: {sym}")
+          if not all(f"``{ax}" in chk for ax in std_ax):
+              errs.append("standard 3-axiom allowlist missing in scripts/check_axioms.lean")
+
+          if errs:
+              print("FORMALIZATION_YAML_AUDIT_FAIL:\n" + "\n".join(errs), file=sys.stderr)
+              sys.exit(1)
+          print(
+              f"FORMALIZATION_YAML_AUDIT_PASS: v0.4 valid, sources[0].id={sid_m.group(1)}, "
+              f"related_formalizations={rf_count}, {len(decls)} main_results & {len(align_syms)} "
+              f"alignment symbols cross-checked against scripts/check_axioms.lean."
+          )
+          PY
+
+      - name: Fail-closed Statement isolation, dual-tier axiom & computability audit
+        shell: bash
+        run: time lake env lean scripts/check_axioms.lean
+
+      - name: Machine-checked specification sanity & edge-case checks
+        shell: bash
+        run: time lake env lean scripts/specification_checks.lean
+
+      - name: Required sequential independent kernel replay (lake env leanchecker -v)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for mod in \
+            RefreshCoT.Statement \
+            RefreshCoT.ScheduleCalculus \
+            RefreshCoT.PointerClosure \
+            RefreshCoT.ParetoFrontier \
+            RefreshCoT.FoolingVerify \
+            RefreshCoT.IndistDecompCore \
+            RefreshCoT.FrozenPCBound \
+            RefreshCoT.HybARReductions \
+            RefreshCoT.CausalCoTBound \
+            RefreshCoT.ExplicitConstructions \
+            RefreshCoT.Master; do
+            echo "=== leanchecker: $mod ==="
+            time lake env leanchecker -v "$mod"
+          done
+
+      - name: Run pure-stdlib exact Python verification suite
+        shell: bash
+        run: |
+          pip install --quiet pytest
+          PYTHONDONTWRITEBYTECODE=1 pytest verify/test_verify.py -v

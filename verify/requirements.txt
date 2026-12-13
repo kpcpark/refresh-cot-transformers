@@ -1,0 +1,4 @@
+# Zero external runtime dependencies: verify_refresh_cot.py uses the Python 3.10+ standard library only
+# (exact fractions.Fraction and arbitrary-precision int arithmetic; max_abs_error == "0").
+# Optional test runner for verify/test_verify.py:
+pytest>=7.0

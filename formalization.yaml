@@ -1,0 +1,124 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+version: "v0.4"
+project:
+  name: "refresh-cot-transformers"
+  description: "Standalone original theory and Lean 4.36.0 + Mathlib4 formalization of Refresh-Scheduled and Chain-of-Thought Transformers (Refresh-CoT), conservatively extending Sanford-Hsu-Telgarsky (ICML 2024, arXiv:2402.09268v1), Chen-Peng-Wu (Dec 2024, arXiv:2412.02975v1), and Xie et al. (Dec 2026, arXiv:2612.12433v1) with three free parameters (r, f, B): zero-loss reduction of L-layer causal decoders with C chain-of-thought tokens to HybAR(R^{L-1} F^{CL+1}, B), full unconditional T >= 1, B >= 1 Indistinguishable Decomposition establishing the exact multiplicative Depth x CoT separation (C_1 + 1) L_1 < (C_2 + 1) L_2 (resolving arXiv:2402.09268v1 Section 5.4), and a new axiom-free single-exponential r = 0 Frozen ID lower bound (E_m <= 16(f^2 + f max(1, ceil(log_2 B)))) on equal-domain un-gated PC_{f,m}/PC_{f+1,m}; exact closed-form schedule capacity K_cap(sigma) over all interleaved schedules in {R, F}^{r+f} with unique front-loading optimality, Known-Vertex Pointer-Closure IFF, strict Theta(L) dominance of Top-Layer Frozen Looping over Per-Layer CoT at identical attention FLOPs and Lx lower KV-cache memory, and discrete-convex Pareto/SLA optimality laws; exact constant-1 fooling-set and c-bridge hybrid lower bounds ((2c+1)r + f) B_msg >= m on DISJ_m and GateVerify_m versus explicit causal/bidirectional width-11 R^1 F^1 verification collapse at r = 0 -> 1 with uniform margin >= 1/4; and explicit zero-encode parametric tiled-softmax constructions and exact additive partition merge M_{A u B} = M_A + M_B."
+  authors: ["Yoon-Jong Lee"]
+  responsible_maintainers: ["Yoon-Jong Lee"]
+  license: "MIT"
+sources:
+  - title: "Refresh-Scheduled and Chain-of-Thought Transformers: Unconditional Multi-Layer CoT Lower Bounds, Exact Schedule Optimality, and Verification-Generation Phase Transitions"
+    authors: ["Yoon-Jong Lee"]
+    id: "doi:10.5281/zenodo.25143844"
+    type: "original-proof"
+    relationship: "formalizes"
+    note: "Standalone original manuscript (paper/Main.tex) and Lean 4.36.0 + Mathlib4 formalization; archival Zenodo release v1.0.0 (Version DOI: 10.5281/zenodo.25143844; Concept DOI: 10.5281/zenodo.25143843; GitHub tag v1.0.0 at https://github.com/kpcpark/refresh-cot-transformers/releases/tag/v1.0.0). All headline theorem specifications are isolated in proof-free RefreshCoT/Statement.lean (923 lines, 6 explicit public Mathlib-only imports) and proved verbatim in RefreshCoT/Master.lean."
+    license: "MIT"
+  - title: "Transformers, parallel computation, and logarithmic depth"
+    authors: ["Clayton Sanford", "Daniel Hsu", "Matus Telgarsky"]
+    id: "arXiv:2402.09268v1"
+    type: "conference-paper"
+    location: "ICML 2024 Spotlight, Theorem 4.2, Definition 5.5, Corollary 5.6, and Section 5.4 open problem (p. 11)"
+    relationship: "background"
+    note: "Canonical Anchor A1 establishing logarithmic-depth pointer doubling and 1-layer CoT lower bounds and posing the Section 5.4 open problem on comparative powers of chain-of-thought models of depths greater than one, resolved unconditionally via the exact multiplicative (C+1)L separation in Main Theorem 1."
+    author_endorsement: "not-contacted"
+  - title: "Theoretical limitations of multi-layer Transformer"
+    authors: ["Lijie Chen", "Binghui Peng", "Hongxun Wu"]
+    id: "arXiv:2412.02975v1"
+    type: "preprint"
+    location: "Theorem 1.1, Corollary 1.4, Definition 2.1, Lemma 3.1, Theorem 4.1, and Lemmas 4.3-4.12"
+    relationship: "background"
+    note: "Canonical Anchor A2 introducing T-FuncComp and Autoregressive Communication Indistinguishable Decomposition for C = 0 decoders. Main Theorem 1 conservatively extends A2 to arbitrary (L, C) causal CoT decoders and arbitrary hybrid schedules sigma, and introduces a new single-exponential r = 0 Frozen ID on equal-domain un-gated PC_{f,m}."
+    author_endorsement: "not-contacted"
+  - title: "Expressivity Gains and Frozen-KV Bottlenecks in Looped Transformers"
+    authors: ["Qizhuo Xie", "Fang Niu", "Jiaxuan He", "Hui Qiu", "Qi Zheng", "Xiangyu Wu", "Bin Chong", "Tieke He"]
+    id: "arXiv:2612.12433v1"
+    type: "preprint"
+    location: "Definitions 1-3, Lemma 1, Theorems 4-6, Corollaries 2-4, and Section 5 Limitations (p. 9)"
+    relationship: "other"
+    note: "Canonical Anchor A3 analyzing bidirectional frozen-KV vs. full-refresh looped transformers and front-loaded upper bounds. Main Theorems 1-4 supply axiom-free self-contained PC and DISJ lower bounds, arbitrary interleaved schedule optimality and Known-Vertex Pointer-Closure IFF, Top-Layer Loop vs. Per-Layer CoT dominance, Pareto/SLA laws, and causal r = 0 -> 1 GateVerify_m collapse."
+    author_endorsement: "not-contacted"
+related_formalizations:
+  - id: "doi:10.5281/zenodo.25069274"
+    relationship: "independent"
+    note: "Companion standalone Lean 4 formalization of fault-tolerant scalable oversight (FT-DQC) whose open boundary on computationally bounded circuit verifiers motivates the independent GateVerify_m verification-collapse theorem formalized here."
+classification:
+  arxiv: ["cs.CC", "cs.LG", "cs.AI"]
+  msc2020: ["68Q15", "68Q17", "68T07", "68Q10", "90C27"]
+status:
+  scope: "Complete proof of all five headline specifications and master conjunction in RefreshCoT/Statement.lean (pinned Lean 4.36.0 + Mathlib4 v4.36.0 rev fc4f59e577feb1a4956671bc04ac18aaaf8cd842, 11 acyclic Lean 4.36 module-header declaration modules + thin root barrel, 0 sorry, 0 custom axioms, verified by scripts/check_axioms.lean, scripts/specification_checks.lean, and sequential lake env leanchecker -v)."
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: ["propext", "Classical.choice", "Quot.sound"]
+  main_results:
+    - declaration: "RefreshCoT.mainTheorem1Spec"
+      file: "RefreshCoT/Master.lean"
+      specification: "RefreshCoT.MainTheorem1Spec (RefreshCoT/Statement.lean)"
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+    - declaration: "RefreshCoT.mainTheorem2Spec"
+      file: "RefreshCoT/Master.lean"
+      specification: "RefreshCoT.MainTheorem2Spec (RefreshCoT/Statement.lean)"
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+    - declaration: "RefreshCoT.mainTheorem3Spec"
+      file: "RefreshCoT/Master.lean"
+      specification: "RefreshCoT.MainTheorem3Spec (RefreshCoT/Statement.lean)"
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+    - declaration: "RefreshCoT.mainTheorem4Spec"
+      file: "RefreshCoT/Master.lean"
+      specification: "RefreshCoT.MainTheorem4Spec (RefreshCoT/Statement.lean)"
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+    - declaration: "RefreshCoT.nonVacuitySpec"
+      file: "RefreshCoT/Master.lean"
+      specification: "RefreshCoT.NonVacuitySpec (RefreshCoT/Statement.lean)"
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+    - declaration: "RefreshCoT.refreshCoTMaster"
+      file: "RefreshCoT/Master.lean"
+      specification: "Conjunction of MainTheorem1Spec through NonVacuitySpec (RefreshCoT/Statement.lean)"
+      sorry_count: 0
+      axioms: ["propext", "Classical.choice", "Quot.sound"]
+automation:
+  methods:
+    - method: "agent"
+      framework: "Google Antigravity"
+      tool_setup: "Human-directed proof exploration, Lean 4.36.0 formalization, pure-stdlib exact Python verification, and manuscript drafting under human soundness and specification control."
+  notes: "The human author directed problem selection, canonical-anchor fidelity auditing of RefreshCoT/Statement.lean against arXiv:2402.09268v1, arXiv:2412.02975v1, and arXiv:2612.12433v1, prior-art attribution (separating Yao 1979, Kushilevitz-Nisan 1997, Wyllie 1979, Duris-Galil-Schnitger 1987, and Nisan-Wigderson 1993), and explicit preservation of Lean-vs-prose and open-problem boundaries."
+fidelity:
+  divergences: "RefreshCoT/Statement.lean conservatively extends A1/A2/A3 with three free parameters (r, f, B). Explicit Lean-vs-prose and scope boundaries documented in REVIEW_GUIDE.md: (1) Main Theorem 1(b)'s r >= 1 causal lower bound remains doubly-exponential n^{2^{-O(T)}} on query-gated T-FuncComp while Main Theorem 1(c) gives a genuinely new single-exponential axiom-free r = 0 bound (B = Omega(m^{Omega(1/f)}/2^f) vs. NW93's linear Omega(m/f^2)) on un-gated PC_{f,m}; (2) Main Theorem 2(b)'s exact IFF for arbitrary r >= 2 schedules holds under content-addressed Known-Vertex Pointer-Closure (avoiding the TC^0 barrier for unrestricted bidirectional encoders); (3) Main Theorems 1 and 3 prove lower bounds on finite-precision bit-budget communication models while Main Theorem 4 proves real tiled-softmax upper bounds with uniform 1/4 margin, bridged by the exact integer additive partition merge intTiledSummary (A u B) = (intTiledSummary A).add (intTiledSummary B); (4) preliminary heuristic exploration scripts were used solely for candidate-parameter discovery prior to exact verification and are not shipped as proof evidence."
+review:
+  status: "self-assessed"
+  reviewers: ["Yoon-Jong Lee"]
+  notes: "Self-assessed human specification review against A1/A2/A3 (REVIEW_GUIDE.md), automated fail-closed Tier 0/1a/1b/2/3 axiom and isolation checks (scripts/check_axioms.lean), machine-checked specification sanity checks (scripts/specification_checks.lean), sequential lake env leanchecker -v replay across all 11 declaration modules, and pure-stdlib exact integer/Fraction verification (verify/test_verify.py). Not externally peer-reviewed."
+alignment:
+  namespace: "RefreshCoT"
+  statement_file: "RefreshCoT/Statement.lean"
+  master_file: "RefreshCoT/Master.lean"
+  statements:
+    - source: "Main Theorem 1: Zero-loss HybAR reductions, full T >= 1, B >= 1 ID & (C+1)L Depth x CoT separation (A1 Section 5.4), and single-exponential r = 0 Frozen ID on un-gated PC_{f,m}/PC_{f+1,m}"
+      lean: "RefreshCoT.MainTheorem1Spec / RefreshCoT.mainTheorem1Spec"
+      module: "RefreshCoT/Master.lean"
+      status: "proved"
+    - source: "Main Theorem 2: Interleaved schedule capacity calculus K_cap(sigma), Known-Vertex Pointer-Closure IFF, Top-Layer Loop vs. Per-Layer CoT dominance, and discrete-convex Pareto/SLA laws"
+      lean: "RefreshCoT.MainTheorem2Spec / RefreshCoT.mainTheorem2Spec"
+      module: "RefreshCoT/Master.lean"
+      status: "proved"
+    - source: "Main Theorem 3: Exact constant-1 fooling-set and c-bridge hybrid lower bounds on DISJ_m / GateVerify_m, plus explicit causal/bidirectional width-11 R^1 F^1 r = 0 -> 1 verification collapse"
+      lean: "RefreshCoT.MainTheorem3Spec / RefreshCoT.mainTheorem3Spec"
+      module: "RefreshCoT/Master.lean"
+      status: "proved"
+    - source: "Main Theorem 4: Explicit zero-encode parametric tiled-softmax constructions (width-9 PC_{k,m}, causal CausalFLT/DecoderCoT on T-FuncComp) and exact order-independent additive merge M_{A u B} = M_A + M_B"
+      lean: "RefreshCoT.MainTheorem4Spec / RefreshCoT.mainTheorem4Spec"
+      module: "RefreshCoT/Master.lean"
+      status: "proved"
+    - source: "Concrete kernel-verified non-vacuity witnesses NV1-NV5 across all four main theorems"
+      lean: "RefreshCoT.NonVacuitySpec / RefreshCoT.nonVacuitySpec"
+      module: "RefreshCoT/Master.lean"
+      status: "proved"
+    - source: "Master conjunction of all five verified Refresh-CoT specifications"
+      lean: "RefreshCoT.refreshCoTMaster"
+      module: "RefreshCoT/Master.lean"
+      status: "proved"
