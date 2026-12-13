@@ -1,0 +1,17 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": [
+    "RefreshCoT.mainTheorem1Spec",
+    "RefreshCoT.mainTheorem2Spec",
+    "RefreshCoT.mainTheorem3Spec",
+    "RefreshCoT.mainTheorem4Spec",
+    "RefreshCoT.nonVacuitySpec",
+    "RefreshCoT.refreshCoTMaster"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+  ]
+}
