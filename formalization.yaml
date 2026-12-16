@@ -11,7 +11,7 @@ sources:
     authors: ["Yoon-Jong Lee"]
     id: "doi:10.5281/zenodo.25143844"
     type: "original-proof"
-    relationship: "formalizes"
+    relationship: "other"
     note: "Standalone original manuscript (paper/Main.tex) and Lean 4.36.0 + Mathlib4 formalization; archival Zenodo release v1.0.0 (Version DOI: 10.5281/zenodo.25143844; Concept DOI: 10.5281/zenodo.25143843; GitHub tag v1.0.0 at https://github.com/kpcpark/refresh-cot-transformers/releases/tag/v1.0.0). All headline theorem specifications are isolated in proof-free RefreshCoT/Statement.lean (923 lines, 6 explicit public Mathlib-only imports) and proved verbatim in RefreshCoT/Master.lean."
     license: "MIT"
   - title: "Transformers, parallel computation, and logarithmic depth"
