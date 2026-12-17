@@ -2,7 +2,7 @@
 version: "v0.4"
 project:
   name: "refresh-cot-transformers"
-  description: "Standalone original theory and Lean 4.36.0 + Mathlib4 formalization of Refresh-Scheduled and Chain-of-Thought Transformers (Refresh-CoT), conservatively extending Sanford-Hsu-Telgarsky (ICML 2024, arXiv:2402.09268v1), Chen-Peng-Wu (Dec 2024, arXiv:2412.02975v1), and Xie et al. (Dec 2026, arXiv:2612.12433v1) with three free parameters (r, f, B): zero-loss reduction of L-layer causal decoders with C chain-of-thought tokens to HybAR(R^{L-1} F^{CL+1}, B), full unconditional T >= 1, B >= 1 Indistinguishable Decomposition establishing the exact multiplicative Depth x CoT separation (C_1 + 1) L_1 < (C_2 + 1) L_2 (resolving arXiv:2402.09268v1 Section 5.4), and a new axiom-free single-exponential r = 0 Frozen ID lower bound (E_m <= 16(f^2 + f max(1, ceil(log_2 B)))) on equal-domain un-gated PC_{f,m}/PC_{f+1,m}; exact closed-form schedule capacity K_cap(sigma) over all interleaved schedules in {R, F}^{r+f} with unique front-loading optimality, Known-Vertex Pointer-Closure IFF, strict Theta(L) dominance of Top-Layer Frozen Looping over Per-Layer CoT at identical attention FLOPs and Lx lower KV-cache memory, and discrete-convex Pareto/SLA optimality laws; exact constant-1 fooling-set and c-bridge hybrid lower bounds ((2c+1)r + f) B_msg >= m on DISJ_m and GateVerify_m versus explicit causal/bidirectional width-11 R^1 F^1 verification collapse at r = 0 -> 1 with uniform margin >= 1/4; and explicit zero-encode parametric tiled-softmax constructions and exact additive partition merge M_{A u B} = M_A + M_B."
+  description: "Lean 4.36.0 + Mathlib4 formalization of Refresh-Scheduled and Chain-of-Thought Transformers (Refresh-CoT) parameterized by refresh steps r, frozen-KV/decode steps f, and per-token bit-bandwidth B >= 1, combining adaptations/reproofs of Chen-Peng-Wu (arXiv:2412.02975v1) and Xie et al. (arXiv:2612.12433v1) with original theorems: (1) zero-loss reductions of finite-precision L-layer causal decoders with C chain-of-thought tokens, causal block-refresh hybrids (f = 0 recovers causal block refresh only), and r = 0 frozen models to HybAR(sigma, B), full T >= 1, B >= 1 Indistinguishable Decomposition lower bounds on T-FuncComp paired with a separate exact-real tiled-softmax decoderCoTExec(L_2, C_2) construction (with decode-pass budget C_2 and active-pass vocabulary flag; no common fixed-precision realization or resolution of arXiv:2402.09268v1 Section 5.4 is claimed), and a self-contained single-exponential r = 0 Frozen ID lower bound (E_m <= 16(f^2 + f max(1, ceil(log_2 B))), without external NW93 axioms) on equal-domain un-gated PC_{f,m}/PC_{f+1,m}; (2) exact closed-form hop capacity K_cap(sigma) over all interleaved schedules in {R, F}^{r+f} with unique front-loading optimality, Known-Vertex Pointer-Closure IFF characterizations showing strict hop-capacity dominance of Top-Layer Frozen Looping R^{L-1} F^{CL+1} over Per-Layer CoT by C((L-2)2^{L-1}+1) > 0 hops for L >= 2, C >= 1 (with any FLOP/KV-cache comparison qualified as an informal analytical cost model), and discrete-convex Pareto/SLA optimality laws; (3) self-contained constant-1 fooling-set and c-bridge deterministic communication lower bounds ((2c+1)r + f) B_msg >= m on DISJ_m and GateVerify_m, paired separately with an exact-real width-11 two-step (R^1 F^1) tiled-softmax construction gvScore achieving margin >= 1/4 in causal and bidirectional modes (no common-model sparse-bridge simulation is proved); and (4) exact-real zero-encode parametric tiled-softmax constructions (width-9 PC_{k,m}, causal CausalFLT/DecoderCoT with pass budget C) and exact additive partition merge M_{A u B} = M_A + M_B."
   authors: ["Yoon-Jong Lee"]
   responsible_maintainers: ["Yoon-Jong Lee"]
   license: "MIT"
@@ -10,38 +10,38 @@ sources:
   - title: "Refresh-Scheduled and Chain-of-Thought Transformers: Unconditional Multi-Layer CoT Lower Bounds, Exact Schedule Optimality, and Verification-Generation Phase Transitions"
     authors: ["Yoon-Jong Lee"]
     id: "doi:10.5281/zenodo.25143844"
-    type: "original-proof"
+    type: "paper"
     relationship: "other"
-    note: "Standalone original manuscript (paper/Main.tex) and Lean 4.36.0 + Mathlib4 formalization; archival Zenodo release v1.0.0 (Version DOI: 10.5281/zenodo.25143844; Concept DOI: 10.5281/zenodo.25143843; GitHub tag v1.0.0 at https://github.com/kpcpark/refresh-cot-transformers/releases/tag/v1.0.0). All headline theorem specifications are isolated in proof-free RefreshCoT/Statement.lean (923 lines, 6 explicit public Mathlib-only imports) and proved verbatim in RefreshCoT/Master.lean."
+    note: "Accompanying manuscript (paper/Main.tex; archival Zenodo release v1.0.0 PDF preserved unchanged at paper/Main.pdf, Version DOI 10.5281/zenodo.25143844, Concept DOI 10.5281/zenodo.25143843, GitHub tag v1.0.0). Source-based provenance is declared because the selected theorems mix prior-work adaptations/reproofs with original contributions. Original contributions: MainTheorem1Spec cl. 1 (multi-layer C >= 1 CoT reduction with full prompt-w KV history), cl. 5 (finite-precision lower bound paired with exact-real decoderCoTExec upper bound for (C_1+1)L_1 < (C_2+1)L_2), cl. 6 (single-exponential r = 0 Frozen ID without external NW93 axioms and Conv B -> Conv A 1:1 reduction); MainTheorem2Spec cl. 1-3, 5-15 (arbitrary interleaved schedule calculus, adjacent-swap law, inversion deficit, Known-Vertex Pointer-Closure IFF, hop-capacity CoT dominance, Pareto/SLA laws); MainTheorem3Spec cl. 2 & 4 (c-bridge hybrid extension & GateVerify_m embedding) and cl. 5 (exact-real causal/bidirectional width-11 R^1 F^1 gvScore); MainTheorem4Spec cl. 2-4 (exact-real causalFLTOut/decoderCoTExec with mixed-radix fcEncodeW/Head-2 recovery and integer/real additive partition merge). Prior-work recoveries/adaptations are explicitly mapped on sources[2] and sources[3] below."
     license: "MIT"
   - title: "Transformers, parallel computation, and logarithmic depth"
     authors: ["Clayton Sanford", "Daniel Hsu", "Matus Telgarsky"]
     id: "arXiv:2402.09268v1"
-    type: "conference-paper"
+    type: "paper"
     location: "ICML 2024 Spotlight, Theorem 4.2, Definition 5.5, Corollary 5.6, and Section 5.4 open problem (p. 11)"
     relationship: "background"
-    note: "Canonical Anchor A1 establishing logarithmic-depth pointer doubling and 1-layer CoT lower bounds and posing the Section 5.4 open problem on comparative powers of chain-of-thought models of depths greater than one, resolved unconditionally via the exact multiplicative (C+1)L separation in Main Theorem 1."
+    note: "Background motivation establishing logarithmic-depth pointer doubling (shared 2^r - 1 hop-capacity formula when f = 0), 1-layer CoT lower bounds, and the Section 5.4 question on multi-layer CoT power. MainTheorem1Spec cl. 5 proves a finite-precision bit-budget lower bound for (L_1, C_1) and a separate exact-real upper bound for (L_2, C_2) when (C_1+1)L_1 < (C_2+1)L_2; no common finite-precision realization or resolution of Section 5.4 is claimed."
     author_endorsement: "not-contacted"
   - title: "Theoretical limitations of multi-layer Transformer"
     authors: ["Lijie Chen", "Binghui Peng", "Hongxun Wu"]
     id: "arXiv:2412.02975v1"
-    type: "preprint"
+    type: "paper"
     location: "Theorem 1.1, Corollary 1.4, Definition 2.1, Lemma 3.1, Theorem 4.1, and Lemmas 4.3-4.12"
-    relationship: "background"
-    note: "Canonical Anchor A2 introducing T-FuncComp and Autoregressive Communication Indistinguishable Decomposition for C = 0 decoders. Main Theorem 1 conservatively extends A2 to arbitrary (L, C) causal CoT decoders and arbitrary hybrid schedules sigma, and introduces a new single-exponential r = 0 Frozen ID on equal-domain un-gated PC_{f,m}."
+    relationship: "adapts"
+    note: "Prior-work clauses recovered/adapted: MainTheorem1Spec cl. 1-2 & 4 recover Chen-Peng-Wu's C = 0 L-layer causal T-FuncComp Indistinguishable Decomposition lower bound and adapt Lemma 3.1, Theorem 1.1, and Theorem 4.1 to multi-layer C >= 0 causal CoT decoders and arbitrary causal block-refresh hybrid schedules sigma (where f = 0 recovers causal block refresh with i < j information flow only, not bidirectional full refresh). Original extensions in MainTheorem1Spec: full prompt-w decode KV history Fin (c+1) -> Emb (cl. 1), exact-real decoderCoTExec pairing (cl. 5), and single-exponential r = 0 Frozen ID on equal-domain un-gated PC_{f,m}/PC_{f+1,m} without external complexity axioms (cl. 6)."
     author_endorsement: "not-contacted"
   - title: "Expressivity Gains and Frozen-KV Bottlenecks in Looped Transformers"
     authors: ["Qizhuo Xie", "Fang Niu", "Jiaxuan He", "Hui Qiu", "Qi Zheng", "Xiangyu Wu", "Bin Chong", "Tieke He"]
     id: "arXiv:2612.12433v1"
-    type: "preprint"
+    type: "paper"
     location: "Definitions 1-3, Lemma 1, Theorems 4-6, Corollaries 2-4, and Section 5 Limitations (p. 9)"
-    relationship: "other"
-    note: "Canonical Anchor A3 analyzing bidirectional frozen-KV vs. full-refresh looped transformers and front-loaded upper bounds. Main Theorems 1-4 supply axiom-free self-contained PC and DISJ lower bounds, arbitrary interleaved schedule optimality and Known-Vertex Pointer-Closure IFF, Top-Layer Loop vs. Per-Layer CoT dominance, Pareto/SLA laws, and causal r = 0 -> 1 GateVerify_m collapse."
+    relationship: "adapts"
+    note: "Prior-work clauses recovered/reproved/adapted: MainTheorem1Spec cl. 3 & 6 independently reprove/adapt the r = 0 frozen-KV lower bound on PC_{f,m}/PC_{f+1,m} without external NW93 axioms (finite-precision lower bound only; no common fixed-precision FLT_p(f) != FLT_p(f+1) hierarchy is claimed); MainTheorem2Spec cl. 4 recovers the front-loaded capacity formula (f+1)2^r - 1 (and f = 0 capacity 2^r - 1 separately from causal-only FinPrecCausalHybrid); MainTheorem3Spec cl. 1 & 3 reprove the f B_msg >= m disjointness lower bound via a self-contained constant-1 fooling set; MainTheorem4Spec cl. 1 adapts the width-9 exact-real tiled-softmax PC_{k,m} construction to arbitrary interleaved schedules sigma. Original contributions: arbitrary interleaved schedule calculus, Known-Vertex Pointer-Closure IFF, hop-capacity CoT dominance, Pareto/SLA laws (MainTheorem2Spec cl. 1-3, 5-15), c-bridge hybrid & GateVerify_m bounds + exact-real causal/bidirectional R^1 F^1 gvScore (MainTheorem3Spec cl. 2, 4, 5), and exact-real causal T-FuncComp constructions + additive partition merge (MainTheorem4Spec cl. 2-4)."
     author_endorsement: "not-contacted"
 related_formalizations:
   - id: "doi:10.5281/zenodo.25069274"
     relationship: "independent"
-    note: "Companion standalone Lean 4 formalization of fault-tolerant scalable oversight (FT-DQC) whose open boundary on computationally bounded circuit verifiers motivates the independent GateVerify_m verification-collapse theorem formalized here."
+    note: "Companion Lean 4 formalization of fault-tolerant scalable oversight (FT-DQC) whose open boundary on computationally bounded circuit verifiers motivates the independent GateVerify_m communication lower bound and exact-real R^1 F^1 construction formalized here."
 classification:
   arxiv: ["cs.CC", "cs.LG", "cs.AI"]
   msc2020: ["68Q15", "68Q17", "68T07", "68Q10", "90C27"]
@@ -88,7 +88,7 @@ automation:
       tool_setup: "Human-directed proof exploration, Lean 4.36.0 formalization, pure-stdlib exact Python verification, and manuscript drafting under human soundness and specification control."
   notes: "The human author directed problem selection, canonical-anchor fidelity auditing of RefreshCoT/Statement.lean against arXiv:2402.09268v1, arXiv:2412.02975v1, and arXiv:2612.12433v1, prior-art attribution (separating Yao 1979, Kushilevitz-Nisan 1997, Wyllie 1979, Duris-Galil-Schnitger 1987, and Nisan-Wigderson 1993), and explicit preservation of Lean-vs-prose and open-problem boundaries."
 fidelity:
-  divergences: "RefreshCoT/Statement.lean conservatively extends A1/A2/A3 with three free parameters (r, f, B). Explicit Lean-vs-prose and scope boundaries documented in REVIEW_GUIDE.md: (1) Main Theorem 1(b)'s r >= 1 causal lower bound remains doubly-exponential n^{2^{-O(T)}} on query-gated T-FuncComp while Main Theorem 1(c) gives a genuinely new single-exponential axiom-free r = 0 bound (B = Omega(m^{Omega(1/f)}/2^f) vs. NW93's linear Omega(m/f^2)) on un-gated PC_{f,m}; (2) Main Theorem 2(b)'s exact IFF for arbitrary r >= 2 schedules holds under content-addressed Known-Vertex Pointer-Closure (avoiding the TC^0 barrier for unrestricted bidirectional encoders); (3) Main Theorems 1 and 3 prove lower bounds on finite-precision bit-budget communication models while Main Theorem 4 proves real tiled-softmax upper bounds with uniform 1/4 margin, bridged by the exact integer additive partition merge intTiledSummary (A u B) = (intTiledSummary A).add (intTiledSummary B); (4) preliminary heuristic exploration scripts were used solely for candidate-parameter discovery prior to exact verification and are not shipped as proof evidence."
+  divergences: "Explicit Lean-vs-prose and model-scope boundaries documented in REVIEW_GUIDE.md: (1) Precision separation across Theorems 1, 3, and 4: all communication lower bounds (MainTheorem1Spec cl. 4-6; MainTheorem3Spec cl. 1-4) hold for finite-precision bit-budget models (HybAR, FinPrecCausalDecoderCoT, FinPrecCausalHybrid, FinPrecBidirectionalFLT, SparseBridgeProto), whereas all explicit constructions (decoderCoTExec, causalFLTOut, pcWidth9QueryOut, gvScore) are proved over exact real arithmetic (R) with uniform 1/4 margin; exact additive partition merge M_{A u B} = M_A + M_B (intTiledSummary/tiledSummary) and the 1/4 final margin do NOT establish a resource-preserving fixed-precision realization, intermediate-state rounding stability across steps, a common-model resolution of arXiv:2402.09268v1 Section 5.4, a fixed-precision frozen-loop hierarchy, or a two-step sparse-bridge simulation of gvScore (any 2-step SparseBridgeProto simulation requires 2(c+1)B_msg >= m); (2) MainTheorem2Spec cl. 6-10 proves exact hop-capacity IFFs and dominance in Known-Vertex Pointer-Closure models with arbitrary State : Type (avoiding the TC^0 barrier for unrestricted bidirectional encoders) and does not formalize FLOPs or byte-level KV-cache sizes, so FLOP/KV-memory comparisons are strictly informal analytical cost-model comparisons; (3) f = 0 specialization in FinPrecCausalHybrid recovers causal block refresh only (block i reads strictly higher-indexed blocks j > i), not bidirectional full refresh, while the 2^r - 1 capacity formula and bidirectional pcWidth9QueryOut(causal=false) are separate statements; (4) in decoderCoTExec / decoderCoTPasses, C is a decode-pass budget and passes with hop >= T carry (cur, ok) forward without emitting a token, checking vocabulary membership, or performing attention lookups, so the Boolean flag checks vocabulary membership strictly on passes that emit a token (hop < T); (5) MainTheorem1Spec cl. 4 remains doubly-exponential n^{2^{-O(T)}} on query-gated T-FuncComp for r >= 1, while cl. 6 gives a single-exponential r = 0 bound (B = Omega(m^{Omega(1/f)}/2^f) vs. NW93 linear Omega(m/f^2)) on un-gated PC_{f,m}; (6) on the palomar branch, prose/metadata/docstrings in formalization.yaml, README.md, REVIEW_GUIDE.md, Challenge.lean, and paper/Main.tex were aligned without altering any Lean theorem statement/proof or rebuilding the frozen archival Zenodo v1.0.0 paper/Main.pdf; (7) preliminary heuristic exploration scripts were used solely for candidate-parameter discovery prior to exact verification and are not shipped as proof evidence."
 review:
   status: "self-assessed"
   reviewers: ["Yoon-Jong Lee"]
@@ -98,19 +98,19 @@ alignment:
   statement_file: "RefreshCoT/Statement.lean"
   master_file: "RefreshCoT/Master.lean"
   statements:
-    - source: "Main Theorem 1: Zero-loss HybAR reductions, full T >= 1, B >= 1 ID & (C+1)L Depth x CoT separation (A1 Section 5.4), and single-exponential r = 0 Frozen ID on un-gated PC_{f,m}/PC_{f+1,m}"
+    - source: "Main Theorem 1: Zero-loss HybAR reductions (f = 0 causal block refresh), full T >= 1, B >= 1 finite-precision ID lower bound paired with separate exact-real decoderCoTExec (pass budget C), and single-exponential r = 0 Frozen ID on un-gated PC_{f,m}/PC_{f+1,m} without external NW93 axioms"
       lean: "RefreshCoT.MainTheorem1Spec / RefreshCoT.mainTheorem1Spec"
       module: "RefreshCoT/Master.lean"
       status: "proved"
-    - source: "Main Theorem 2: Interleaved schedule capacity calculus K_cap(sigma), Known-Vertex Pointer-Closure IFF, Top-Layer Loop vs. Per-Layer CoT dominance, and discrete-convex Pareto/SLA laws"
+    - source: "Main Theorem 2: Interleaved schedule hop-capacity calculus K_cap(sigma), Known-Vertex Pointer-Closure IFF, exact hop-capacity Top-Layer Loop vs. Per-Layer CoT dominance, and discrete-convex Pareto/SLA laws"
       lean: "RefreshCoT.MainTheorem2Spec / RefreshCoT.mainTheorem2Spec"
       module: "RefreshCoT/Master.lean"
       status: "proved"
-    - source: "Main Theorem 3: Exact constant-1 fooling-set and c-bridge hybrid lower bounds on DISJ_m / GateVerify_m, plus explicit causal/bidirectional width-11 R^1 F^1 r = 0 -> 1 verification collapse"
+    - source: "Main Theorem 3: Self-contained constant-1 fooling-set and c-bridge deterministic communication lower bounds on DISJ_m / GateVerify_m, paired separately with exact-real width-11 two-step (R^1 F^1) gvScore with margin >= 1/4"
       lean: "RefreshCoT.MainTheorem3Spec / RefreshCoT.mainTheorem3Spec"
       module: "RefreshCoT/Master.lean"
       status: "proved"
-    - source: "Main Theorem 4: Explicit zero-encode parametric tiled-softmax constructions (width-9 PC_{k,m}, causal CausalFLT/DecoderCoT on T-FuncComp) and exact order-independent additive merge M_{A u B} = M_A + M_B"
+    - source: "Main Theorem 4: Explicit exact-real zero-encode parametric tiled-softmax constructions (width-9 PC_{k,m}, causal CausalFLT and pass-budget DecoderCoT on T-FuncComp) and exact order-independent additive merge M_{A u B} = M_A + M_B"
       lean: "RefreshCoT.MainTheorem4Spec / RefreshCoT.mainTheorem4Spec"
       module: "RefreshCoT/Master.lean"
       status: "proved"

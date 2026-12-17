@@ -15,21 +15,23 @@ public import Mathlib.Data.Nat.Log
 
 Mathlib-only formal specification and target theorem declarations for Palomar Registry
 Comparator verification of `kpcpark/refresh-cot-transformers` (Zenodo Version DOI
-`10.5281/zenodo.25143844`, Concept DOI `10.5281/zenodo.25143843`). Every definition matches
-`RefreshCoT/Statement.lean` verbatim; the six target theorems (`RefreshCoT.mainTheorem1Spec`
-through `RefreshCoT.refreshCoTMaster`) carry `sorry` here and are proved without `sorry` in
-`Solution.lean` (`RefreshCoT/Master.lean`) using strictly `{propext, Classical.choice, Quot.sound}`.
+`10.5281/zenodo.25143844`, Concept DOI `10.5281/zenodo.25143843`; archival `v1.0.0` PDF preserved
+unchanged at `paper/Main.pdf`). Every definition and theorem type matches `RefreshCoT/Statement.lean`
+and `RefreshCoT/Master.lean` verbatim; the six target theorems carry `sorry` here and are proved
+without `sorry` in `Solution.lean` using strictly `{propext, Classical.choice, Quot.sound}`.
 
-### Canonical Anchors
-- **A1:** Clayton Sanford, Daniel Hsu, Matus Telgarsky,
-  *"Transformers, parallel computation, and logarithmic depth"*, ICML 2024 Spotlight
-  (`arXiv:2402.09268v1`, `Thm. 4.2`, `Def. 5.5`, `Cor. 5.6`, §5.4 open problem).
-- **A2:** Lijie Chen, Binghui Peng, Hongxun Wu,
-  *"Theoretical limitations of multi-layer Transformer"*
-  (`arXiv:2412.02975v1`, `Thm. 1.1`, `Cor. 1.4`, `Def. 2.1`, `Lem. 3.1`, `Thm. 4.1`, `Lems. 4.3–4.12`).
-- **A3:** Qizhuo Xie, Fang Niu, Jiaxuan He, Hui Qiu, Qi Zheng, Xiangyu Wu, Bin Chong, Tieke He,
-  *"Expressivity Gains and Frozen-KV Bottlenecks in Looped Transformers"*
-  (`arXiv:2612.12433v1`, `Defs. 1–3`, `Lem. 1`, `Thms. 4–6`, `Cors. 2–4`).
+### Provenance & Model-Scope Notes
+- **A1** (`arXiv:2402.09268v1`, Sanford–Hsu–Telgarsky, background): motivates pointer doubling
+  (`2^r - 1` capacity formula) and the §5.4 depth-vs-CoT question; `MainTheorem1Spec` cl. 5 proves
+  a finite-precision bit-budget lower bound and a separate exact-real (`ℝ`) execution upper bound
+  without claiming a common fixed-precision realization.
+- **A2** (`arXiv:2412.02975v1`, Chen–Peng–Wu, adapts): `MainTheorem1Spec` cl. 1–2 & 4 recover the
+  `C = 0` causal `T-FuncComp` lower bound and adapt `Lem. 3.1`/`Thm. 1.1`/`Thm. 4.1` to multi-layer
+  `C ≥ 0` CoT and causal block-refresh schedules (`f = 0` recovers causal block refresh only).
+- **A3** (`arXiv:2612.12433v1`, Xie et al., adapts): `MainTheorem1Spec` cl. 3 & 6 reprove/adapt
+  frozen-KV `PC` lower bounds without external NW93 axioms; `MainTheorem2Spec` cl. 4 recovers
+  `(f+1)2^r - 1`; `MainTheorem3Spec` cl. 1 & 3 reprove `DISJ_m`; `MainTheorem4Spec` cl. 1 adapts
+  exact-real width-9 `PC_{k,m}` to arbitrary schedules. Remaining clauses are original contributions.
 -/
 
 namespace RefreshCoT
@@ -387,7 +389,9 @@ def LayeredPC.toConvACtx {f m : ℕ} (inst : LayeredPC f m) (i : Fin (f + 1)) : 
 def PCConvBCtxIn (k m : ℕ) (_ : Fin k) : Type := Fin m → Fin m
 def pcConvBTokCount (k m : ℕ) (_ : Fin k) : ℕ := m
 
-/-- Finite-precision Causal Hybrid Refresh-Scheduled Transformer over `P` prompt blocks. -/
+/-- Finite-precision Causal Hybrid Refresh-Scheduled Transformer over `P` prompt blocks
+(each refresh step updates block `i` only from strictly higher-indexed blocks `j > i`, so `f = 0`
+recovers causal block refresh rather than bidirectional full refresh). -/
 structure FinPrecCausalHybrid (P : ℕ) (CtxIn : Fin P → Type) (QIn Out : Type)
     (tokCount : Fin P → ℕ) (σ : Schedule) (B : ℕ) where
   Emb : Type
@@ -593,7 +597,8 @@ noncomputable def pcWidth9Step {k m : ℕ} (γ : ℝ) (causal : Bool) (s : StepK
     (out 0, out 1)
   if s.isRefresh then upd else fun i => if i.val = (k + 1) * m then upd i else st i
 
-/-- Final query pointer readout of width-9 single-head tiled-softmax on `PC_{k,m}` along `σ`. -/
+/-- Final exact-real (`ℝ`) query pointer readout of width-9 single-head tiled-softmax on `PC_{k,m}`
+along `σ` (feeds exact real outputs between steps; no intermediate fixed-point rounding analysis). -/
 noncomputable def pcWidth9QueryOut (k m : ℕ) (inst : LayeredPC k m)
     (σ : Schedule) (causal : Bool) : ℝ :=
   let γ : ℝ := (pcGamma k m σ.length : ℝ)
@@ -613,8 +618,9 @@ def gvKey (m : ℕ) (idx : Fin (2 * m + 1)) : ℝ :=
 def gvInitY {m : ℕ} (y : Bits m) (idx : Fin (2 * m + 1)) : ℝ :=
   if h : idx.val < m then (if y ⟨idx.val, h⟩ then 1 else 0) else 0
 
-/-- Exact 2-step (`R^1 F^1`) width-11 single-head tiled-softmax score on `[Bob | Alice | Query]`
-in either `causal = true` or `causal = false` mode. -/
+/-- Exact real-valued (`ℝ`) 2-step (`R^1 F^1`) width-11 single-head tiled-softmax score on
+`[Bob | Alice | Query]` in either `causal = true` or `causal = false` mode (separate from the
+deterministic `SparseBridgeProto` communication lower bound). -/
 noncomputable def gvScore (m : ℕ) (x y val : Bits m) (causal : Bool) : ℝ :=
   let γ : ℝ := (gvGamma m : ℝ)
   let β : ℝ := (gvBeta m : ℝ)
@@ -718,12 +724,12 @@ noncomputable def causalFLTOut {T m : ℕ} {ns : ℕ → ℕ} (inst : FuncCompIn
   let z0Raw := fcCausalLookupOn toks ((fcBase m ns T : ℕ) : ℝ) wPos
   fcRunSeqHopsWithW T m ns toks wPos wState 0 T z0Raw
 
-/-- Execute `rem` explicit CoT decode passes of `DecoderCoT(L, C)` (`L ≥ 1`) using ONLY the
-frozen prompt KV `toks` (no access to `inst`): the previous token emits discrete vocabulary
-symbol `yTok < N_{T-1}` from `(cur, prevWState)`; the new CoT token receives ONLY `yTok`,
-executes Head 1 (`fcCausalLookupOn toks (base(hop) + yTok) wPos`) AND Head 2
-(`wRaw := fcCausalLookupOn toks (-1) wPos`, `wState' := roundNat wRaw`), and runs layers `2..L`
-using ONLY `wState'`. -/
+/-- Execute up to `rem` (decode-pass budget) exact-real CoT decode passes of `DecoderCoT(L, C)`
+(`L ≥ 1`) using ONLY the frozen prompt KV `toks` (no access to `inst`): whenever `hop < T`, the
+pass emits discrete vocabulary index `yTok`, records `yTok < N_{T-1}` in the Boolean flag `ok`,
+executes Head 1 (`fcCausalLookupOn toks (base(hop) + yTok) wPos`) and Head 2 (`wRaw`, `wState'`),
+and runs layers `2..L` using ONLY `wState'`. Once `hop ≥ T`, remaining passes carry `(cur, ok)`
+forward without emitting a token, checking vocabulary membership, or performing attention lookups. -/
 noncomputable def decoderCoTPasses (T m : ℕ) (ns : ℕ → ℕ) (toks : List (ℝ × ℝ))
     (wPos L : ℕ) : ℕ → ℕ → ℝ → ℕ → Bool → ℝ × Bool
   | _, 0, cur, _, ok => (cur, ok)
@@ -743,14 +749,14 @@ noncomputable def decoderCoTPasses (T m : ℕ) (ns : ℕ → ℕ) (toks : List (
     else
       decoderCoTPasses T m ns toks wPos L (hop + L) rem cur prevWState ok
 
-/-- Explicit `causal = true` `DecoderCoT(L, C)` execution on `T-FuncComp`:
-- `L = 1`: prefill Layer 1 at `wPos` (holding `wState = fcEncodeW inst`) reads `z0`, then `C`
-  single-layer CoT passes emit `y_c < N_{T-1}` and recover table + `w` via Head 1 & Head 2.
-- `L ≥ 2`: prefill Layer 1 at `wPos - 1` (`z_0`) reads `zf_0(z0)` causally over `0..wPos-1`,
-  updates Layer-1 KV `fcPrefill1Toks inst (roundNat pre1)`, prefill Layer 2 at `wPos` causally
-  reads `z_0`'s Layer-1 KV at key `fcBase m ns T`, prefill Layers `3..L` advance `L - 2` hops
-  at `wPos`, and `C` CoT passes run `L` causal layers each via Head 1 + Head 2 (with `O(log n)`-bit
-  quantization justified via `intTiledSummary` additive merge and uniform `1/4` margin). -/
+/-- Explicit exact-real (`ℝ`) `causal = true` `DecoderCoT(L, C)` execution on `T-FuncComp` with
+decode-pass budget `C` (at most `C` passes):
+- `L = 1`: prefill Layer 1 at `wPos` reads `z0`; passes with `hop < T` emit `yTok < N_{T-1}`
+  (checked in `.2`) and recover table + `w` via Head 1 & Head 2.
+- `L ≥ 2`: prefill Layer 1 at `wPos - 1` (`z_0`) reads `zf_0(z0)` causally, updates Layer-1 KV
+  `fcPrefill1Toks`, prefill Layer 2 at `wPos` reads `z_0`'s Layer-1 KV, prefill Layers `3..L`
+  advance `L - 2` hops, and active decode passes (`hop < T`) run `L` causal layers each via
+  Head 1 + Head 2 (passes with `hop ≥ T` skip emission/attention; exact-real guarantee only). -/
 noncomputable def decoderCoTExec {T m : ℕ} {ns : ℕ → ℕ} (L C : ℕ)
     (inst : FuncCompInst T m ns) : ℝ × Bool :=
   let toks := fcPromptToks inst
@@ -850,9 +856,9 @@ def MainTheorem2Spec : Prop :=
       (0 < rS → rS < L_max → ∀ σ : Schedule, σ.length = L_max → refreshCount σ = rS →
         σ ≠ frontLoaded rS (L_max - rS) → K_cap σ < K_cap (frontLoaded rS (L_max - rS))))
 
-/-- **Main Theorem 3 Specification** (Exact Constant-`1` Fooling-Set, `c`-Bridge Hybrid Bound
-on `SparseBridgeProto` justified via `M_{A ⊔ B} = M_A + M_B`, and Causal/Bidirectional `r = 0 → 1`
-Verification Collapse on `GateVerify_m`). -/
+/-- **Main Theorem 3 Specification** (Self-Contained Constant-`1` Fooling-Set & `c`-Bridge
+Deterministic Communication Bounds on `SparseBridgeProto`, and Separate Exact-Real `R^1 F^1`
+`gvScore` Guarantee on `GateVerify_m`). -/
 def MainTheorem3Spec : Prop :=
   (∀ (m d : ℕ), 1 ≤ m →
       (∃ P : CommTree (Bits m) (Bits m) d, ∀ x y, CommTree.eval P x y = disjTask x y) → m ≤ d) ∧
@@ -920,22 +926,25 @@ def NonVacuitySpec : Prop :=
       (decoderCoTExec 2 1 inst).2 = true))
 
 
-/-- **Main Theorem 1**: Multi-layer CoT & Hybrid causal lower bounds (`HybAR` reductions,
-full `T ≥ 1, B ≥ 1` `T-FuncComp` ID lower bound, tight Depth × CoT separation) and
-single-exponential `r = 0` frozen ID lower bounds on equal-domain un-gated `PC_{f,m}`/`PC_{f+1,m}`. -/
+/-- **Main Theorem 1**: Finite-precision `HybAR` reductions (`f = 0` causal block refresh),
+full `T ≥ 1, B ≥ 1` `T-FuncComp` ID lower bound paired with separate exact-real `decoderCoTExec`
+(decode-pass budget `C_2`), and single-exponential `r = 0` frozen ID lower bounds on un-gated
+`PC_{f,m}`/`PC_{f+1,m}` without external NW93 axioms. -/
 theorem mainTheorem1Spec : MainTheorem1Spec := by sorry
 
-/-- **Main Theorem 2**: Exact interleaved refresh-schedule capacity calculus, Known-Vertex
-Pointer-Closure `IFF` & CoT dominance, and discrete-convex Pareto/SLA optimality laws. -/
+/-- **Main Theorem 2**: Exact interleaved refresh-schedule hop-capacity calculus, Known-Vertex
+Pointer-Closure `IFF` & exact hop-capacity CoT dominance (arbitrary `State : Type`), and
+discrete-convex Pareto/SLA optimality laws. -/
 theorem mainTheorem2Spec : MainTheorem2Spec := by sorry
 
-/-- **Main Theorem 3**: Exact constant-`1` fooling-set and `c`-bridge hybrid lower bounds on
-`DISJ_m` / `GateVerify_m`, plus explicit width-11 `R^1 F^1` `r = 0 → 1` verification collapse
-in both causal and bidirectional modes. -/
+/-- **Main Theorem 3**: Self-contained constant-`1` fooling-set and `c`-bridge deterministic
+communication lower bounds on `DISJ_m` / `GateVerify_m`, plus separate exact-real width-11
+`R^1 F^1` `gvScore` guarantee (`margin ≥ 1/4`) in causal and bidirectional modes. -/
 theorem mainTheorem3Spec : MainTheorem3Spec := by sorry
 
-/-- **Main Theorem 4**: Explicit zero-`encode` parametric tiled-softmax constructions on `PC_{k,m}`
-and `T-FuncComp`, plus exact order-independent additive merge `M_{A ⊔ B} = M_A + M_B`. -/
+/-- **Main Theorem 4**: Explicit exact-real (`ℝ`) zero-`encode` parametric tiled-softmax
+constructions on `PC_{k,m}` and `T-FuncComp` (pass budget `C`), plus exact order-independent
+additive partition merge `M_{A ⊔ B} = M_A + M_B`. -/
 theorem mainTheorem4Spec : MainTheorem4Spec := by sorry
 
 /-- Concrete kernel-verified non-vacuity witnesses (`NV1`–`NV5`) across all four main theorems. -/
